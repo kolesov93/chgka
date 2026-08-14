@@ -281,6 +281,7 @@ def test_reset_invalidates_pending_spin_completion():
     assert exc_info.value.code == "stale_spin"
     assert state["game"]["phase"] == PHASE_PRE_ROUND
     assert state["game"]["used_questions"] == []
+    assert effects.events[0].payload["target_phase"] == PHASE_PRE_ROUND
     assert effects.stop_sounds is True
     assert effects.clear_admin_question is True
 

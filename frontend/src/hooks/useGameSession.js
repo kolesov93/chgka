@@ -31,6 +31,7 @@ export function useGameSession(entrypoint) {
   const [adminExpiresAtMs, setAdminExpiresAtMs] = useState(null);
   const [currentGameMode, setCurrentGameMode] = useState(null);
   const [gameModeLoading, setGameModeLoading] = useState(false);
+  const [adminAward, setAdminAward] = useState(null);
 
   const expireAdminSession = useCallback((data) => {
     const expired = getExpiredAdminSession(data);
@@ -46,6 +47,7 @@ export function useGameSession(entrypoint) {
     setAdminExpiresAtMs(null);
     setCurrentGameMode(null);
     setGameModeLoading(false);
+    setAdminAward(null);
   }, []);
 
   useEffect(() => {
@@ -82,6 +84,7 @@ export function useGameSession(entrypoint) {
     if (myRole !== 'admin' || entrypoint === ENTRYPOINT_ADMIN_HISTORY) {
       setCurrentGameMode(null);
       setGameModeLoading(false);
+      setAdminAward(null);
       return undefined;
     }
 
@@ -133,6 +136,7 @@ export function useGameSession(entrypoint) {
       setMyName('');
       setCurrentGameMode(null);
       setGameModeLoading(false);
+      setAdminAward(null);
     }
 
     function onStateUpdate(newState) {
@@ -159,6 +163,7 @@ export function useGameSession(entrypoint) {
           setAdminExpiresAtMs(null);
           setCurrentGameMode(null);
           setGameModeLoading(false);
+          setAdminAward(null);
         }
       }
     }
@@ -168,6 +173,10 @@ export function useGameSession(entrypoint) {
         setCurrentGameMode(data.mode);
         setGameModeLoading(false);
       }
+    }
+
+    function onAdminAwardUpdate(data) {
+      if (data) setAdminAward(data);
     }
 
     function onSettingsUpdate(newSettings) {
@@ -251,11 +260,13 @@ export function useGameSession(entrypoint) {
       setIsPending(ended.isPending);
       setPlayers(ended.players);
       setPackInfo(ended.packInfo);
+      setPersonalQuestions(null);
       setAdminQuestion(ended.adminQuestion);
       setSessionNotice(ended.notice);
       setAdminExpiresAtMs(null);
       setCurrentGameMode(null);
       setGameModeLoading(false);
+      setAdminAward(null);
       setNotifications([]);
     }
 
@@ -290,6 +301,7 @@ export function useGameSession(entrypoint) {
     socket.on('admin_question', onAdminQuestion);
     socket.on('personal_questions_update', onPersonalQuestionsUpdate);
     socket.on('admin_game_mode_update', onAdminGameModeUpdate);
+    socket.on('admin_award_update', onAdminAwardUpdate);
 
     return () => {
       socket.off('connect', onConnect);
@@ -311,6 +323,7 @@ export function useGameSession(entrypoint) {
       socket.off('admin_question', onAdminQuestion);
       socket.off('personal_questions_update', onPersonalQuestionsUpdate);
       socket.off('admin_game_mode_update', onAdminGameModeUpdate);
+      socket.off('admin_award_update', onAdminAwardUpdate);
     };
   }, [addNotification, entrypoint, expireAdminSession]);
 
@@ -334,6 +347,7 @@ export function useGameSession(entrypoint) {
     setAdminExpiresAtMs(null);
     setCurrentGameMode(null);
     setGameModeLoading(false);
+    setAdminAward(null);
 
     socket.connect();
   }, []);
@@ -350,6 +364,7 @@ export function useGameSession(entrypoint) {
     adminQuestion,
     currentGameMode,
     gameModeLoading,
+    adminAward,
     isConnected,
     hasJoined,
     isPending,

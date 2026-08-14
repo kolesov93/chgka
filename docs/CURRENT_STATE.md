@@ -1,12 +1,23 @@
 # CHGKA Web Current State
 
 - Snapshot date: 2026-08-14
-- Latest completed task: `docs/tasks/0032-update-deploy-main-branch.md`
-- Active tasks: `docs/tasks/0033-end-meeting.md`, `docs/tasks/0034-personal-questions.md`, `docs/tasks/0035-award-voting.md`.
+- Latest completed implementation tasks: `docs/tasks/0033-end-meeting.md`, `docs/tasks/0034-personal-questions.md`, `docs/tasks/0035-award-voting.md`.
+- Active integration handoff: `docs/tasks/0036-practical-release-integration.md`.
 - Integration branch: `task/practical-release`.
-- Status: the first practical-release milestone is in progress. End-meeting, personal-question and award-voting work is isolated in three `task/*` branches and will be integrated only after branch-level verification. The decisive-round task is deferred because the product does not yet model a series of games.
+- Status: the first practical-release milestone is integrated locally and ready for the combined manual smoke. Do not merge it into `main` until that checklist passes. The decisive-round task is deferred because the product does not yet model a series of games.
 
 ## Repository checkpoint
+
+- Tasks 0033–0035 implement full meeting termination, pack-backed personal
+  questions and host-recorded post-game award voting. Source commits are
+  `ebac281`, `4f841a6` and `3e300dc`; integration also fixes a stale offline
+  player token after a missed `session_ended` and corrects structured reset
+  events to report their actual `PRE_ROUND` target. Local verification passes
+  305 backend tests with warnings as errors, 20 frontend tests, sample-pack
+  validation, root and `/chgka/` production builds and `git diff --check`.
+  Native Compose validation remains blocked only by the known local Snap
+  `snap-confine` capability defect; Compose files were not changed. The exact
+  combined browser acceptance is in task 0036 and is still pending.
 
 - Task 0032 implementation commit is `803d1d8`, task merge is `e549922`, and remote-integration merge is `beaf31f`. It corrects the new-release runbook to require a committed `main` revision with green GitHub CI and to run `git switch main` before pulling and archiving. The stale branch-specific wording is gone; this is documentation-only and requires no browser smoke.
 

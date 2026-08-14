@@ -193,6 +193,95 @@ def test_concurrent_score_handlers_award_only_one_point(monkeypatch):
     assert any(event == "admin_notification" for event, _, _ in fake_sio.events)
 
 
+def test_award_vote_events_are_private_reconnect_safe_and_visible_in_history(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    state = create_initial_app_state(phase=PHASE_GAME_OVER)
+    state["game"]["award"].update(
+        {
+            "locked": True,
+            "game_winner": "znatoki",
+            "eligible_participants": [
+                {"participant_id": "p1", "group_id": "g1", "name": "Анна"},
+                {"participant_id": "p2", "group_id": "g2", "name": "Борис"},
+            ],
+        }
+    )
+    admin = _authorized_admin(monkeypatch, fake_sio)
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "players_list", [admin])
+
+    async def run():
+        started = await main.admin_start_award_voting("admin")
+        candidate_id = next(
+            candidate["candidate_id"]
+            for candidate in started["award"]["candidates"]
+            if candidate["participant_id"] == "p2"
+        )
+        voted = await main.admin_record_award_vote(
+            "admin",
+            {"voter_id": "p1", "candidate_id": candidate_id},
+        )
+        finished = await main.admin_finalize_award_voting("admin", {})
+        return voted, finished
+
+    voted, finished = asyncio.run(run())
+
+    assert voted["ok"] is True
+    assert finished["award"]["winner"]["title"] == "Борис"
+    state_payloads = [data for event, data, _kwargs in fake_sio.events if event == "state_update"]
+    assert all("votes" not in payload["award"] for payload in state_payloads)
+    admin_payloads = [data for event, data, _kwargs in fake_sio.events if event == "admin_award_update"]
+    assert admin_payloads[-1]["winner"]["title"] == "Борис"
+    assert admin_payloads[-2]["votes"] == {"p1": "participant:p2"}
+    assert not any("проголосовал" in entry for entry in state["logs"])
+
+    detail = main.game_journal.get_session(main.game_journal.list_sessions()[0]["id"])
+    event_types = [event["event_type"] for event in detail["events"]]
+    assert event_types == [
+        "award_voting_started",
+        "award_vote_recorded",
+        "award_voting_finalized",
+    ]
+    assert "Голос: Анна → «Борис»" == detail["events"][1]["display_message"]
+    assert "Итог голосования: «Борис»" == detail["events"][2]["display_message"]
+
+
+def test_same_roster_reset_preserves_award_mode_and_rebuilds_participant_pool(monkeypatch):
+    state = create_initial_app_state(phase=PHASE_GAME_OVER)
+    state["game"]["award"].update({"mode": "none", "locked": True})
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(
+        main,
+        "players_list",
+        [
+            {
+                "role": "player",
+                "group_id": "g1",
+                "pending": False,
+                "participants": [
+                    {"id": "p1", "name": "Анна"},
+                    {"id": "p2", "name": "Борис"},
+                ],
+            },
+            {
+                "role": "player",
+                "group_id": "g2",
+                "pending": True,
+                "participants": [{"id": "p3", "name": "Вера"}],
+            },
+        ],
+    )
+
+    main._reset_to_intro_with_award()
+
+    award = state["game"]["award"]
+    assert award["mode"] == "none"
+    assert award["locked"] is True
+    assert [item["participant_id"] for item in award["eligible_participants"]] == ["p1", "p2"]
+    assert award["status"] == "pending"
+
+
 def test_intro_handlers_broadcast_each_slide_once_and_stop_on_completion(monkeypatch):
     fake_sio = FakeSio(yield_on_emit=False)
     state = create_initial_app_state()
@@ -933,6 +1022,24 @@ def test_pending_player_stays_pending_after_restore(monkeypatch):
         "Pending Player",
         "Second Player",
     ]
+
+
+def test_missing_player_token_is_explicitly_invalidated_on_restore(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "players_list", [])
+
+    asyncio.run(main.restore_session("reconnected", {"player_token": "stale-token"}))
+
+    assert fake_sio.sessions["reconnected"] == {"role": "player"}
+    assert any(
+        event == "session_ended"
+        and data == {
+            "message": "Сессия игрока недействительна. Введите участников заново."
+        }
+        and kwargs == {"to": "reconnected"}
+        for event, data, kwargs in fake_sio.events
+    )
 
 
 def test_participant_group_join_approval_roster_and_kick_are_atomic(monkeypatch):
@@ -2283,6 +2390,8 @@ def test_end_meeting_revokes_every_session_and_persists_unfinished_score(monkeyp
         question_types=["normal"] * 13,
     )
     state["game"]["score"] = {"znatoki": 3, "tv": 2}
+    state["game"]["award"]["mode"] = "none"
+    state["game"]["award"]["locked"] = True
     state["game"]["round"] = {"kind": "normal", "sector": 2}
     state["wheel"].update(
         {"target_angle": 42.0, "playing_sector": 2, "is_spinning": True, "spin_id": 7}
@@ -2352,6 +2461,7 @@ def test_end_meeting_revokes_every_session_and_persists_unfinished_score(monkeyp
     assert state["wheel"]["is_spinning"] is False
     assert state["timer"]["discussion_deadline_ms"] is None
     assert state["presentation"]["shared_media"] is None
+    assert state["game"]["award"] == create_initial_app_state()["game"]["award"]
     assert main.media_tokens == {}
     assert main.personal_question_meeting_marks == {}
     assert main.players_list == []

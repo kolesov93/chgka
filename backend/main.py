@@ -6,6 +6,7 @@ import logging
 import secrets
 import os
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Mapping, Optional
 from contextlib import asynccontextmanager
@@ -16,8 +17,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from auth import AdminTokenStore
+from award_voting import (
+    AwardVotingError,
+    admin_award_snapshot,
+    finalize_award_voting,
+    lock_award_mode,
+    record_award_vote,
+    register_eligible_participant,
+    set_award_mode,
+    start_award_voting,
+)
 from config import load_app_config
-from game_events import GameEvent
+from game_events import GameEvent, game_event
 from game_journal import (
     MODE_DEBUG,
     MODE_REGULAR,
@@ -59,6 +70,7 @@ from sound_control import (
 )
 from state import (
     PHASE_INTRO,
+    PHASE_GAME_OVER,
     PHASE_LOGIN,
     PHASE_QUESTION_READING,
     PHASE_DISCUSSION,
@@ -373,6 +385,56 @@ def _find_approved_participant(participant_id: object) -> Optional[tuple[dict, d
             if participant.get("id") == participant_id:
                 return group, participant
     return None
+
+
+def _award_participants_from_roster() -> list[dict[str, str]]:
+    """Snapshot every physical participant admitted when the game starts."""
+    return [
+        {
+            "participant_id": participant["id"],
+            "group_id": group["group_id"],
+            "name": participant["name"],
+        }
+        for group in players_list
+        if group.get("role") == "player" and not group.get("pending", False)
+        for participant in group.get("participants", [])
+    ]
+
+
+def _restore_award_for_same_roster(*, mode: str) -> None:
+    """Keep meeting-level award choice while a game resets without relogin."""
+    app_state["game"]["award"]["mode"] = mode
+    lock_award_mode(app_state, _award_participants_from_roster())
+
+
+def _append_award_mode_event(effects: TransitionEffects) -> TransitionEffects:
+    mode = app_state["game"]["award"]["mode"]
+    label = "Лучший игрок/вопрос" if mode == "best" else "Без голосования"
+    return replace(
+        effects,
+        events=(
+            *effects.events,
+            game_event(
+                "award_mode_locked",
+                f"Режим награды: {label}",
+                award_mode=mode,
+            ),
+        ),
+    )
+
+
+def _reset_to_intro_with_award() -> TransitionEffects:
+    mode = app_state["game"]["award"]["mode"]
+    effects = live_ops_reset_to_intro(app_state)
+    _restore_award_for_same_roster(mode=mode)
+    return _append_award_mode_event(effects)
+
+
+def _reset_game_with_award() -> TransitionEffects:
+    mode = app_state["game"]["award"]["mode"]
+    effects = transition_reset(app_state)
+    _restore_award_for_same_roster(mode=mode)
+    return _append_award_mode_event(effects)
 
 # Хранилище состояния игры
 app_state = create_initial_app_state()
@@ -691,6 +753,37 @@ async def _emit_current_game_mode_to_admins() -> None:
             await sio.emit("admin_game_mode_update", payload, to=player["sid"])
 
 
+async def _emit_admin_award_update(to: Optional[str] = None) -> None:
+    """Send votes and tally only to authorized host sockets."""
+    payload = admin_award_snapshot(app_state)
+    if to is not None:
+        if await get_client_role(to) == "admin":
+            await sio.emit("admin_award_update", payload, to=to)
+        return
+    for player in players_list:
+        if _admin_record_is_authorized(player):
+            await sio.emit("admin_award_update", payload, to=player["sid"])
+
+
+def _current_award_question_candidate() -> Optional[dict[str, object]]:
+    """Resolve the exact current question or blitz part for a viewers' point."""
+    current = _get_round_ctx_and_sector()
+    if current is None or loaded_pack is None:
+        return None
+    round_ctx, sector = current
+    parent = loaded_pack.get_by_sector(sector)
+    kind, part_index = _get_round_kind_and_part_index(round_ctx)
+    question = parent.parts[part_index] if kind in ("blitz", "superblitz") else parent
+    return {
+        "question_id": question.id,
+        "title": question.title,
+        "author": question.author,
+        "sector": sector,
+        "kind": kind,
+        "part_index": part_index if kind in ("blitz", "superblitz") else None,
+    }
+
+
 def _journal_payload(event: GameEvent) -> dict[str, object]:
     """Enrich question and respondent events with immutable pack metadata."""
     payload = dict(event.payload)
@@ -802,7 +895,12 @@ async def _apply_transition_effects(effects: TransitionEffects) -> None:
         game_journal.mark_started()
     for event in effects.events:
         payload = _journal_payload(event)
-        add_log(event.message, event_type=event.event_type, payload=payload)
+        if event.event_type in ("award_vote_recorded", "award_vote_changed"):
+            # Individual votes are intentionally absent from the public flat
+            # state/log payload; only the host receives their live snapshot.
+            game_journal.record_event(event.event_type, event.message, payload)
+        else:
+            add_log(event.message, event_type=event.event_type, payload=payload)
         if event.event_type == "game_completed":
             game_journal.complete_current(payload.get("score", {}))
         elif event.event_type == "game_reset":
@@ -818,6 +916,7 @@ async def _apply_transition_effects(effects: TransitionEffects) -> None:
     for sound in effects.sounds:
         await sio.emit("play_sound", {"sound": sound})
     await emit_state_update()
+    await _emit_admin_award_update()
     if game_mode_changed:
         await _emit_current_game_mode_to_admins()
     if effects.clear_admin_question:
@@ -1020,6 +1119,7 @@ async def restore_session(sid, data):
         await emit_state_update(to=sid)
         await _emit_pack_info_to_admin(sid)
         await _emit_current_question_to_admins()
+        await _emit_admin_award_update(to=sid)
         expires_at = admin_tokens.expires_at(admin_token)
         await sio.emit(
             'auth_restored',
@@ -1065,6 +1165,19 @@ async def restore_session(sid, data):
             # Уведомляем админов об изменении статуса
             await broadcast_players()
             return
+
+        # The browser may have missed the meeting-wide broadcast while it was
+        # offline. Explicitly invalidate its stale local token on reconnect;
+        # a plain LOGIN state update is not enough because the client still
+        # considers the old participant group joined.
+        await sio.save_session(sid, session_data)
+        await sio.emit('role_update', {'role': 'player'}, to=sid)
+        await sio.emit(
+            'session_ended',
+            {'message': 'Сессия игрока недействительна. Введите участников заново.'},
+            to=sid,
+        )
+        return
     
     # Если ничего не подошло - остаемся гостем
     await sio.emit('role_update', {'role': 'player'}, to=sid)
@@ -1156,6 +1269,7 @@ async def authenticate_admin(sid, data):
         await emit_state_update(to=sid)
         await _emit_pack_info_to_admin(sid)
         await _emit_current_question_to_admins()
+        await _emit_admin_award_update(to=sid)
     else:
         logger.warning(f"Failed admin auth attempt from {sid}")
         await sio.emit('auth_failed', {'message': 'Неверный пароль'}, to=sid)
@@ -1280,6 +1394,16 @@ async def admin_approve(sid, data):
     
     # Одобряем
     group['pending'] = False
+    if app_state["game"]["phase"] not in (PHASE_LOGIN, PHASE_GAME_OVER):
+        for participant in group["participants"]:
+            register_eligible_participant(
+                app_state,
+                {
+                    "participant_id": participant["id"],
+                    "group_id": group_id,
+                    "name": participant["name"],
+                },
+            )
     add_log(
         f"{group['name']} допущены к игре",
         event_type="player_approved",
@@ -1301,7 +1425,10 @@ async def start_game(sid):
         return
     
     try:
-        effects = transition_start_game(app_state)
+        effects = transition_start_game(
+            app_state,
+            award_participants=_award_participants_from_roster(),
+        )
     except TransitionError as error:
         await _emit_transition_error(sid, error)
         return
@@ -1477,8 +1604,11 @@ async def admin_score(sid, data):
             winner=winner,
             correct_sound=random.choice(["yes1", "yes2"]),
             incorrect_sound=random.choice(["no1", "no2"]),
+            tv_award_candidate=(
+                _current_award_question_candidate() if winner == "tv" else None
+            ),
         )
-    except TransitionError as error:
+    except (TransitionError, AwardVotingError) as error:
         await _emit_transition_error(sid, error)
         return
     await _apply_transition_effects(effects)
@@ -1556,7 +1686,7 @@ async def admin_force_phase(sid, data):
 async def admin_reset_to_intro(sid, data=None):
     return await _apply_live_ops_action(
         sid,
-        lambda: live_ops_reset_to_intro(app_state),
+        _reset_to_intro_with_award,
     )
 
 
@@ -2541,6 +2671,30 @@ def _personal_question_by_id(question_id: object):
     )
 
 
+async def _apply_award_action(
+    sid: str,
+    action: Callable[[], tuple[GameEvent, ...]],
+) -> dict:
+    if not await require_admin(sid):
+        return {"ok": False, "error": "not_admin"}
+    try:
+        events = action()
+    except AwardVotingError as error:
+        await _emit_transition_error(sid, error)
+        return {"ok": False, "error": error.code, "message": error.message}
+    await _apply_transition_effects(TransitionEffects(events=events))
+    return {"ok": True, "award": admin_award_snapshot(app_state)}
+
+
+@sio.event
+async def admin_set_award_mode(sid, data):
+    payload = data if isinstance(data, dict) else {}
+    return await _apply_award_action(
+        sid,
+        lambda: set_award_mode(app_state, payload.get("mode")),
+    )
+
+
 @sio.event
 async def admin_mark_personal_question(sid, data):
     if not await require_admin(sid):
@@ -2658,6 +2812,36 @@ async def admin_unmark_personal_question(sid, data):
 
 
 @sio.event
+async def admin_start_award_voting(sid, data=None):
+    return await _apply_award_action(sid, lambda: start_award_voting(app_state))
+
+
+@sio.event
+async def admin_record_award_vote(sid, data):
+    payload = data if isinstance(data, dict) else {}
+    return await _apply_award_action(
+        sid,
+        lambda: record_award_vote(
+            app_state,
+            voter_id=payload.get("voter_id"),
+            candidate_id=payload.get("candidate_id"),
+        ),
+    )
+
+
+@sio.event
+async def admin_finalize_award_voting(sid, data=None):
+    payload = data if isinstance(data, dict) else {}
+    return await _apply_award_action(
+        sid,
+        lambda: finalize_award_voting(
+            app_state,
+            winner_candidate_id=payload.get("winner_candidate_id"),
+        ),
+    )
+
+
+@sio.event
 async def admin_get_game_history(sid, data=None):
     if not await require_admin(sid):
         return {"ok": False, "error": "not_admin"}
@@ -2729,5 +2913,5 @@ async def admin_reset(sid):
     if not await require_admin(sid):
         return
 
-    effects = transition_reset(app_state)
+    effects = _reset_game_with_award()
     await _apply_transition_effects(effects)
