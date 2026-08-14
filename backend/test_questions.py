@@ -35,6 +35,11 @@ class TestQuestionPackParsing:
             for question in [sector, *sector.parts]
         ) == 12
         assert "Вступительное слово" in pack.intro_html
+        assert [(item.id, item.text) for item in pack.personal_questions] == [
+            ("first-memory", "Какое ваше самое раннее яркое воспоминание?"),
+            ("dream-skill", "Какому навыку вы хотели бы мгновенно научиться?"),
+            ("perfect-evening", "Как выглядит ваш идеальный свободный вечер?"),
+        ]
 
 
 class TestValidQuestions:

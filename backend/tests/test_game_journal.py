@@ -178,6 +178,131 @@ def test_regular_mode_is_the_only_question_history_filter(journal_factory):
     ]
 
 
+def test_personal_question_history_uses_only_net_regular_session_marks(journal_factory):
+    ids = iter(("old-regular", "current-regular", "debug-session"))
+    journal = journal_factory(id_factory=lambda: next(ids))
+    journal.set_current_mode(MODE_REGULAR)
+    journal.record_event(
+        "personal_question_asked",
+        "Задан Марии",
+        {
+            "question_id": "old-question",
+            "text": "Old?",
+            "participant_id": "participant-old",
+            "group_id": "group-old",
+            "name": "Мария",
+        },
+    )
+    journal.rotate_after_reset({"znatoki": 0, "tv": 0})
+    journal.set_current_mode(MODE_REGULAR)
+    journal.record_event(
+        "personal_question_asked",
+        "Ошибочная отметка",
+        {
+            "question_id": "temporary-question",
+            "text": "Temporary?",
+            "participant_id": "participant-1",
+            "group_id": "group-1",
+            "name": "Иван",
+        },
+    )
+    journal.record_event(
+        "personal_question_unasked",
+        "Отметка отменена",
+        {
+            "question_id": "temporary-question",
+            "text": "Temporary?",
+            "participant_id": "participant-1",
+            "group_id": "group-1",
+            "name": "Иван",
+        },
+    )
+    # An unmark in a later session cannot erase the old regular fact.
+    journal.record_event(
+        "personal_question_unasked",
+        "Старая отметка не затронута",
+        {
+            "question_id": "old-question",
+            "text": "Old?",
+            "participant_id": "participant-old",
+            "group_id": "group-old",
+            "name": "Мария",
+        },
+    )
+    journal.rotate_after_reset({"znatoki": 0, "tv": 0})
+    journal.set_current_mode(MODE_DEBUG)
+    journal.record_event(
+        "personal_question_asked",
+        "Отладочный вопрос",
+        {
+            "question_id": "debug-question",
+            "text": "Debug?",
+            "participant_id": "participant-debug",
+            "group_id": "group-debug",
+            "name": "Пётр",
+        },
+    )
+
+    history = journal.personal_question_history()
+
+    assert [item["question_id"] for item in history] == ["old-question"]
+    assert history[0]["name"] == "Мария"
+    assert history[0]["ask_count"] == 1
+    assert journal.snapshot()["personal_questions"] == history
+
+
+def test_personal_history_follows_editable_session_mode(journal_factory):
+    journal = journal_factory()
+    journal.record_event(
+        "personal_question_asked",
+        "Вопрос",
+        {
+            "question_id": "question-1",
+            "text": "Question?",
+            "participant_id": "participant-1",
+            "group_id": "group-1",
+            "name": "Иван",
+        },
+    )
+    session_id = journal.list_sessions()[0]["id"]
+    assert journal.personal_question_history() == []
+
+    journal.set_session_mode(session_id, MODE_REGULAR)
+    assert [item["question_id"] for item in journal.personal_question_history()] == [
+        "question-1"
+    ]
+
+    journal.set_session_mode(session_id, MODE_DEBUG)
+    assert journal.personal_question_history() == []
+
+
+def test_regular_personal_question_history_survives_process_restart(tmp_path):
+    journal = _journal(tmp_path, mode=MODE_REGULAR)
+    journal.record_event(
+        "personal_question_asked",
+        "Вопрос задан",
+        {
+            "question_id": "persistent-question",
+            "text": "Persistent?",
+            "participant_id": "participant-1",
+            "group_id": "group-1",
+            "name": "Мария",
+        },
+    )
+    journal.close()
+
+    restarted = _journal(tmp_path, mode=MODE_DEBUG)
+    restarted.recover_interrupted_sessions()
+    try:
+        history = restarted.personal_question_history()
+        assert [item["question_id"] for item in history] == [
+            "persistent-question"
+        ]
+        assert history[0]["name"] == "Мария"
+    finally:
+        restarted.close()
+
+
 def test_session_mode_filter_is_applied_before_limit(journal_factory):
     ids = iter(("regular-session", "newer-debug-session"))
     journal = journal_factory(id_factory=lambda: next(ids))

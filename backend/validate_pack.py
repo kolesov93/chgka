@@ -53,6 +53,7 @@ def _format_summary(pack: QuestionPack) -> str:
                 f"(city: {city_count}, photo: {photo_count})"
             ),
             f"Parts: {len(parts)}",
+            f"Personal questions: {len(pack.personal_questions)}",
             (
                 f"Media: {len(media)} "
                 f"(image: {media_counts[MediaType.IMAGE]}, "

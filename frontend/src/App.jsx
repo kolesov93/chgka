@@ -32,6 +32,7 @@ function GameApp({ entrypoint }) {
     myName,
     myGroupId,
     packInfo,
+    personalQuestions,
     adminQuestion,
     currentGameMode,
     gameModeLoading,
@@ -254,6 +255,7 @@ function GameApp({ entrypoint }) {
           gameState={gameState}
           gameSettings={gameSettings}
           players={players}
+          personalQuestions={personalQuestions}
           discussionRemaining={discussionRemaining}
           onTenSeconds={markTenSecondsNotified}
           stopAllSounds={stopAllSounds}

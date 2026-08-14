@@ -639,6 +639,99 @@ class GameJournal:
                 reverse=True,
             )
 
+    def personal_question_history(self) -> list[dict]:
+        """Project durable personal-question usage from regular sessions only.
+
+        An ``unasked`` event targets one exact ``asked`` session/sequence. It
+        therefore survives journal rotation while fixing a meeting mark, but
+        cannot erase an older independent regular-session fact.
+        """
+
+        with self._lock:
+            rows = self._db().execute(
+                """
+                SELECT e.session_id, e.sequence_number, e.occurred_at,
+                       e.event_type, e.payload_json, s.mode
+                FROM game_events e
+                JOIN game_sessions s ON s.id = e.session_id
+                WHERE e.event_type IN (
+                    'personal_question_asked',
+                    'personal_question_unasked'
+                )
+                ORDER BY e.id ASC
+                """
+            ).fetchall()
+
+            regular_marks: dict[tuple[str, int], dict] = {}
+            for row in rows:
+                payload = json.loads(row["payload_json"])
+                question_id = payload.get("question_id")
+                if not isinstance(question_id, str) or not question_id:
+                    continue
+                if row["event_type"] == "personal_question_unasked":
+                    asked_session_id = payload.get("asked_session_id")
+                    asked_sequence_number = payload.get("asked_sequence_number")
+                    if (
+                        isinstance(asked_session_id, str)
+                        and isinstance(asked_sequence_number, int)
+                        and not isinstance(asked_sequence_number, bool)
+                    ):
+                        regular_marks.pop(
+                            (asked_session_id, asked_sequence_number),
+                            None,
+                        )
+                    else:
+                        # Backward-compatible fallback for events written before
+                        # targeted meeting marks existed: only the latest mark
+                        # in this same session may be cancelled.
+                        same_session_marks = [
+                            key
+                            for key, mark in regular_marks.items()
+                            if key[0] == row["session_id"]
+                            and mark.get("question_id") == question_id
+                        ]
+                        if same_session_marks:
+                            regular_marks.pop(max(same_session_marks), None)
+                    continue
+                if row["mode"] != MODE_REGULAR:
+                    continue
+                regular_marks[(row["session_id"], row["sequence_number"])] = {
+                    **payload,
+                    "asked_at": row["occurred_at"],
+                    "session_id": row["session_id"],
+                    "sequence_number": row["sequence_number"],
+                }
+
+            history: dict[str, dict] = {}
+            for mark in regular_marks.values():
+                question_id = mark["question_id"]
+                item = history.setdefault(
+                    question_id,
+                    {
+                        **mark,
+                        "ask_count": 0,
+                        "first_asked_at": mark["asked_at"],
+                    },
+                )
+                item["ask_count"] += 1
+                if mark["asked_at"] >= item["asked_at"]:
+                    first_asked_at = item["first_asked_at"]
+                    ask_count = item["ask_count"]
+                    item.clear()
+                    item.update(
+                        {
+                            **mark,
+                            "ask_count": ask_count,
+                            "first_asked_at": first_asked_at,
+                        }
+                    )
+
+            return sorted(
+                history.values(),
+                key=lambda item: (item.get("asked_at", ""), item["question_id"]),
+                reverse=True,
+            )
+
     def snapshot(self, *, limit: int = 50, mode: str | None = None) -> dict:
         with self._lock:
             current = None
@@ -649,4 +742,5 @@ class GameJournal:
                 "current_session": current,
                 "sessions": self.list_sessions(limit=limit, mode=mode),
                 "used_questions": self.used_questions(),
+                "personal_questions": self.personal_question_history(),
             }

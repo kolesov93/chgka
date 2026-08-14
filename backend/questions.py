@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Optional
 
 import markdown
+import yaml
 
 from safe_html import sanitize_html
 
@@ -75,6 +76,14 @@ class Question:
     parts: list["Question"] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class PersonalQuestion:
+    """One admin-only, non-game question from the optional pack bank."""
+
+    id: str
+    text: str
+
+
 class QuestionParseError(Exception):
     """Raised when question parsing fails."""
     pass
@@ -90,6 +99,41 @@ _IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
 _AUDIO_EXTS = {".mp3", ".wav", ".ogg"}
 _VIDEO_EXTS = {".mp4", ".webm"}
 _SECTOR_DIR_RE = re.compile(r"^\d{2}$")
+_HTML_TAG_RE = re.compile(r"<\s*/?\s*[A-Za-z][^>]*>")
+_PERSONAL_QUESTION_FIELDS = {"id", "text"}
+
+
+class _UniqueKeySafeLoader(yaml.SafeLoader):
+    """Safe YAML loader that also rejects duplicate mapping keys."""
+
+
+def _construct_unique_mapping(loader, node, deep=False):
+    mapping = {}
+    for key_node, value_node in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        try:
+            duplicate = key in mapping
+        except TypeError as error:
+            raise QuestionParseError(
+                "personal_questions.yaml mapping keys must be scalars"
+            ) from error
+        if duplicate:
+            raise QuestionParseError(
+                f"Duplicate field in personal_questions.yaml: {key}"
+            )
+        try:
+            mapping[key] = loader.construct_object(value_node, deep=deep)
+        except TypeError as error:
+            raise QuestionParseError(
+                "personal_questions.yaml mapping keys must be scalars"
+            ) from error
+    return mapping
+
+
+_UniqueKeySafeLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
+    _construct_unique_mapping,
+)
 
 
 def _parse_question_id(fm: dict[str, str], *, required: bool) -> str:
@@ -123,6 +167,87 @@ def _read_text_file(path: Path) -> str:
         return data.decode("utf-8")
     except UnicodeDecodeError as e:
         raise QuestionParseError("question.md is not valid UTF-8 (binary?)") from e
+
+
+def _parse_personal_questions(pack_folder: Path) -> list[PersonalQuestion]:
+    path = pack_folder / "personal_questions.yaml"
+    if not path.exists():
+        return []
+    if not path.is_file():
+        raise QuestionParseError(f"personal_questions.yaml is not a file: {path}")
+    if not path.resolve().is_relative_to(pack_folder.resolve()):
+        raise QuestionParseError(
+            "personal_questions.yaml must stay inside the pack folder"
+        )
+
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        raise QuestionParseError(
+            f"Failed to read personal_questions.yaml: {path}"
+        ) from error
+    if not data or data.strip() == b"":
+        raise QuestionParseError("personal_questions.yaml is empty")
+    if b"\x00" in data:
+        raise QuestionParseError("personal_questions.yaml looks like binary data")
+    try:
+        source = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise QuestionParseError(
+            "personal_questions.yaml is not valid UTF-8 (binary?)"
+        ) from error
+    try:
+        raw_questions = yaml.load(source, Loader=_UniqueKeySafeLoader)
+    except QuestionParseError:
+        raise
+    except yaml.YAMLError as error:
+        raise QuestionParseError(
+            "personal_questions.yaml is invalid YAML"
+        ) from error
+
+    if not isinstance(raw_questions, list):
+        raise QuestionParseError(
+            "personal_questions.yaml must contain a list of questions"
+        )
+
+    questions: list[PersonalQuestion] = []
+    seen_ids: set[str] = set()
+    for index, raw_question in enumerate(raw_questions, start=1):
+        context = f"personal question {index}"
+        if not isinstance(raw_question, dict):
+            raise QuestionParseError(f"{context} must be an object")
+        unknown_fields = set(raw_question) - _PERSONAL_QUESTION_FIELDS
+        if unknown_fields:
+            unknown = ", ".join(sorted(str(item) for item in unknown_fields))
+            raise QuestionParseError(f"Unknown field(s) in {context}: {unknown}")
+        missing_fields = _PERSONAL_QUESTION_FIELDS - set(raw_question)
+        if missing_fields:
+            missing = ", ".join(sorted(missing_fields))
+            raise QuestionParseError(f"Missing field(s) in {context}: {missing}")
+
+        question_id = raw_question["id"]
+        text = raw_question["text"]
+        if not isinstance(question_id, str) or not question_id.strip():
+            raise QuestionParseError(f"{context} id must be a non-empty string")
+        if question_id != question_id.strip():
+            raise QuestionParseError(
+                f"{context} id must not have surrounding whitespace"
+            )
+        if question_id in seen_ids:
+            raise QuestionParseError(
+                f"Duplicate personal question id: {question_id}"
+            )
+        if not isinstance(text, str) or not text.strip():
+            raise QuestionParseError(f"{context} text must be a non-empty string")
+        normalized_text = text.strip()
+        if _MEDIA_RE.search(normalized_text):
+            raise QuestionParseError(f"Media is not allowed in {context}")
+        if _HTML_TAG_RE.search(normalized_text):
+            raise QuestionParseError(f"HTML is not allowed in {context}")
+
+        seen_ids.add(question_id)
+        questions.append(PersonalQuestion(id=question_id, text=normalized_text))
+    return questions
 
 
 def _parse_frontmatter(md: str) -> tuple[dict[str, str], str]:
@@ -520,6 +645,7 @@ class QuestionPack:
     questions: list[Question]
     path: Path  # path to the pack folder
     intro_html: Optional[str] = None  # admin-only intro speech
+    personal_questions: list[PersonalQuestion] = field(default_factory=list)
     
     def get_by_sector(self, sector: int) -> Question:
         """Get question by sector number (1-13)."""
@@ -651,4 +777,5 @@ def parse_question_pack(
         questions=questions,
         path=pack_folder.resolve(),
         intro_html=intro_html,
+        personal_questions=_parse_personal_questions(pack_folder),
     )
