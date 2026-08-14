@@ -59,6 +59,7 @@ def test_cli_prints_sample_pack_summary(capsys):
         "Questions: 13 (normal: 11, blitz: 1, superblitz: 1)\n"
         "Authors: 19 (city: 2, photo: 12)\n"
         "Parts: 6\n"
+        "Personal questions: 3\n"
         "Media: 9 (image: 5, audio: 2, video: 2)\n"
     )
 
@@ -201,6 +202,68 @@ def test_pack_allows_missing_intro_speech(tmp_path):
     (pack_path / "intro.md").unlink()
 
     assert parse_question_pack(pack_path).intro_html is None
+
+
+def test_pack_allows_missing_personal_question_bank(tmp_path):
+    pack_path = _copy_sample_pack(tmp_path)
+    (pack_path / "personal_questions.yaml").unlink()
+
+    assert parse_question_pack(pack_path).personal_questions == []
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("{}\n", "list"),
+        ("- not-an-object\n", "object"),
+        ("- id: one\n", "Missing field.*text"),
+        ("- text: Question\n", "Missing field.*id"),
+        ("- id: ''\n  text: Question\n", "id.*non-empty"),
+        ("- id: one\n  text: '   '\n", "text.*non-empty"),
+        ("- id: one\n  text: Question\n  media: x\n", "Unknown field.*media"),
+        ("- id: one\n  id: two\n  text: Question\n", "Duplicate field"),
+        (
+            "- id: repeated\n  text: One\n- id: repeated\n  text: Two\n",
+            "Duplicate personal question id",
+        ),
+        ("- id: one\n  text: '<b>Question</b>'\n", "HTML"),
+        ("- id: one\n  text: '![image](photo.jpg)'\n", "Media"),
+    ],
+)
+def test_pack_strictly_validates_personal_question_bank(tmp_path, content, message):
+    pack_path = _copy_sample_pack(tmp_path)
+    (pack_path / "personal_questions.yaml").write_text(content, encoding="utf-8")
+
+    with pytest.raises(QuestionParseError, match=message):
+        parse_question_pack(pack_path)
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        (b"", "empty"),
+        (b"\xff\xfe", "UTF-8|binary"),
+        (b"- id: [\n", "invalid YAML"),
+    ],
+)
+def test_pack_rejects_invalid_personal_question_file(tmp_path, content, message):
+    pack_path = _copy_sample_pack(tmp_path)
+    (pack_path / "personal_questions.yaml").write_bytes(content)
+
+    with pytest.raises(QuestionParseError, match=message):
+        parse_question_pack(pack_path)
+
+
+def test_pack_rejects_personal_question_symlink_escape(tmp_path):
+    pack_path = _copy_sample_pack(tmp_path)
+    outside = tmp_path / "outside.yaml"
+    outside.write_text("- id: outside\n  text: Outside\n", encoding="utf-8")
+    bank = pack_path / "personal_questions.yaml"
+    bank.unlink()
+    bank.symlink_to(outside)
+
+    with pytest.raises(QuestionParseError, match="inside the pack"):
+        parse_question_pack(pack_path)
 
 
 def test_pack_sanitizes_intro_speech_html(tmp_path):

@@ -3,6 +3,7 @@ import { IntroHostControls } from './IntroHostControls';
 import { LiveOpsPanel } from './LiveOpsPanel';
 import { CurrentGameModeControl } from './CurrentGameModeControl';
 import { ParticipantRoster } from './ParticipantRoster';
+import { PersonalQuestionsPanel } from './PersonalQuestionsPanel';
 import { socket } from '../socket';
 import {
   approvedParticipantOptions,
@@ -22,6 +23,7 @@ export function AdminControls({
   gameState,
   gameSettings,
   players,
+  personalQuestions,
   discussionRemaining,
   onTenSeconds,
   stopAllSounds,
@@ -294,6 +296,13 @@ export function AdminControls({
             })}
           </div>
           </div>
+        )}
+
+        {gameState?.is_spinning && (
+          <PersonalQuestionsPanel
+            personalQuestions={personalQuestions}
+            addNotification={addNotification}
+          />
         )}
 
         {!isIntro && (

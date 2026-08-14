@@ -20,6 +20,7 @@ export function useGameSession(entrypoint) {
   const [myName, setMyName] = useState('');
   const [myGroupId, setMyGroupId] = useState(null);
   const [packInfo, setPackInfo] = useState(null);
+  const [personalQuestions, setPersonalQuestions] = useState(null);
   const [adminQuestion, setAdminQuestion] = useState(null);
   const [isConnected, setIsConnected] = useState(socket.connected);
   const [hasJoined, setHasJoined] = useState(false);
@@ -38,6 +39,7 @@ export function useGameSession(entrypoint) {
     setHasJoined(expired.hasJoined);
     setIsPending(expired.isPending);
     setPackInfo(expired.packInfo);
+    setPersonalQuestions(null);
     setAdminQuestion(expired.adminQuestion);
     setSessionNotice(expired.notice);
     setAdminExpiresAtMs(null);
@@ -246,6 +248,10 @@ export function useGameSession(entrypoint) {
       setAdminQuestion(data || null);
     }
 
+    function onPersonalQuestionsUpdate(data) {
+      setPersonalQuestions(data || null);
+    }
+
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('state_update', onStateUpdate);
@@ -262,6 +268,7 @@ export function useGameSession(entrypoint) {
     socket.on('admin_notification', addNotification);
     socket.on('pack_info', onPackInfo);
     socket.on('admin_question', onAdminQuestion);
+    socket.on('personal_questions_update', onPersonalQuestionsUpdate);
     socket.on('admin_game_mode_update', onAdminGameModeUpdate);
 
     return () => {
@@ -281,6 +288,7 @@ export function useGameSession(entrypoint) {
       socket.off('admin_notification', addNotification);
       socket.off('pack_info', onPackInfo);
       socket.off('admin_question', onAdminQuestion);
+      socket.off('personal_questions_update', onPersonalQuestionsUpdate);
       socket.off('admin_game_mode_update', onAdminGameModeUpdate);
     };
   }, [addNotification, entrypoint, expireAdminSession]);
@@ -299,6 +307,7 @@ export function useGameSession(entrypoint) {
     setPlayers([]);
     setIsConnected(false);
     setPackInfo(null);
+    setPersonalQuestions(null);
     setAdminQuestion(null);
     setSessionNotice('');
     setAdminExpiresAtMs(null);
@@ -316,6 +325,7 @@ export function useGameSession(entrypoint) {
     myName,
     myGroupId,
     packInfo,
+    personalQuestions,
     adminQuestion,
     currentGameMode,
     gameModeLoading,

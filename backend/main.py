@@ -382,6 +382,12 @@ loaded_pack: Optional[QuestionPack] = None
 # Admin-only pack info (safe subset to send over socket)
 pack_admin_info: dict = {}
 
+# Personal-question assignments belong to one physical meeting, not to one
+# score/game session. Live Ops reset-to-intro rotates the journal session but
+# intentionally keeps these marks. A full meeting-end flow must call
+# ``clear_personal_question_meeting_state``.
+personal_question_meeting_marks: dict[str, dict] = {}
+
 # Temporary media tokens (media_id -> info)
 # Stored only in-memory; safe enough for development.
 media_tokens: dict = {}
@@ -526,6 +532,82 @@ async def _emit_pack_info_to_admin(sid: str) -> None:
         {"pack": pack_admin_info},
         to=sid,
     )
+
+
+def clear_personal_question_meeting_state() -> None:
+    """Clear assignments and balance at the full-meeting lifecycle boundary."""
+
+    personal_question_meeting_marks.clear()
+
+
+def _personal_questions_payload() -> dict:
+    history = {
+        item["question_id"]: item
+        for item in game_journal.personal_question_history()
+    }
+    questions = []
+    if loaded_pack is not None:
+        for question in loaded_pack.personal_questions:
+            current = personal_question_meeting_marks.get(question.id)
+            historical = history.get(question.id)
+            assignment = current or historical
+            questions.append(
+                {
+                    "id": question.id,
+                    "text": question.text,
+                    "asked": assignment is not None,
+                    "historically_asked": historical is not None,
+                    "can_unmark": current is not None,
+                    "assignment": (
+                        {
+                            "participant_id": assignment.get("participant_id"),
+                            "group_id": assignment.get("group_id"),
+                            "name": assignment.get("name"),
+                            "asked_at": assignment.get("asked_at"),
+                            "source": "current" if current is not None else "history",
+                        }
+                        if assignment is not None
+                        else None
+                    ),
+                }
+            )
+
+    counts: dict[str, int] = {}
+    for mark in personal_question_meeting_marks.values():
+        participant_id = mark.get("participant_id")
+        if isinstance(participant_id, str):
+            counts[participant_id] = counts.get(participant_id, 0) + 1
+
+    participants = []
+    for group in players_list:
+        if group.get("role") != "player" or group.get("pending", False):
+            continue
+        for participant in group.get("participants", []):
+            participants.append(
+                {
+                    "participant_id": participant["id"],
+                    "group_id": group["group_id"],
+                    "name": participant["name"],
+                    "online": bool(group.get("online", False)),
+                    "asked_count": counts.get(participant["id"], 0),
+                }
+            )
+    return {"questions": questions, "participants": participants}
+
+
+async def _emit_personal_questions_to_admins(target_sid: Optional[str] = None) -> None:
+    payload = _personal_questions_payload()
+    if target_sid is not None:
+        if await get_client_role(target_sid) == "admin":
+            await sio.emit("personal_questions_update", payload, to=target_sid)
+        return
+    for player in players_list:
+        if _admin_record_is_authorized(player):
+            await sio.emit(
+                "personal_questions_update",
+                payload,
+                to=player["sid"],
+            )
 
 
 async def _emit_current_question_to_admins() -> None:
@@ -817,11 +899,13 @@ async def broadcast_players(target_sid=None):
         role = await get_client_role(target_sid)
         if role == 'admin':
             await sio.emit('players_update', {'players': public_list}, to=target_sid)
+            await _emit_personal_questions_to_admins(target_sid)
     else:
         # Рассылаем всем админам
         for p in players_list:
             if _admin_record_is_authorized(p):
                 await sio.emit('players_update', {'players': public_list}, to=p['sid'])
+        await _emit_personal_questions_to_admins()
 
 @fastapi_app.get("/")
 async def root():
@@ -2402,6 +2486,135 @@ def _journal_error_payload(error: JournalError) -> dict:
     return {"ok": False, "error": "invalid_journal_action", "message": str(error)}
 
 
+def _personal_question_by_id(question_id: object):
+    if loaded_pack is None or not isinstance(question_id, str):
+        return None
+    return next(
+        (
+            question
+            for question in loaded_pack.personal_questions
+            if question.id == question_id
+        ),
+        None,
+    )
+
+
+@sio.event
+async def admin_mark_personal_question(sid, data):
+    if not await require_admin(sid):
+        return {"ok": False, "error": "not_admin"}
+    if not app_state["wheel"]["is_spinning"]:
+        return {
+            "ok": False,
+            "error": "not_spinning",
+            "message": "Личные вопросы можно отмечать только во время вращения",
+        }
+
+    payload = data if isinstance(data, dict) else {}
+    question = _personal_question_by_id(payload.get("question_id"))
+    if question is None:
+        return {
+            "ok": False,
+            "error": "personal_question_not_found",
+            "message": "Личный вопрос не найден",
+        }
+    if question.id in personal_question_meeting_marks:
+        return {
+            "ok": False,
+            "error": "personal_question_already_marked",
+            "message": "Этот вопрос уже отмечен заданным",
+        }
+    historical_ids = {
+        item["question_id"] for item in game_journal.personal_question_history()
+    }
+    if question.id in historical_ids:
+        return {
+            "ok": False,
+            "error": "personal_question_already_asked",
+            "message": "Этот вопрос уже задавали в обычной игре",
+        }
+
+    found = _find_approved_participant(payload.get("participant_id"))
+    if found is None:
+        return {
+            "ok": False,
+            "error": "participant_unavailable",
+            "message": "Участник не найден или ещё не допущен",
+        }
+    group, participant = found
+    event_payload = {
+        "question_id": question.id,
+        "text": question.text,
+        "participant_id": participant["id"],
+        "group_id": group["group_id"],
+        "name": participant["name"],
+    }
+    try:
+        event = game_journal.record_event(
+            "personal_question_asked",
+            f"Личный вопрос задан: {participant['name']}",
+            event_payload,
+        )
+    except JournalError as error:
+        return _journal_error_payload(error)
+    personal_question_meeting_marks[question.id] = {
+        **event_payload,
+        "asked_at": event["occurred_at"],
+        "session_id": event["session_id"],
+        "sequence_number": event["sequence_number"],
+    }
+    await _emit_personal_questions_to_admins()
+    return {"ok": True, "personal_questions": _personal_questions_payload()}
+
+
+@sio.event
+async def admin_unmark_personal_question(sid, data):
+    if not await require_admin(sid):
+        return {"ok": False, "error": "not_admin"}
+    if not app_state["wheel"]["is_spinning"]:
+        return {
+            "ok": False,
+            "error": "not_spinning",
+            "message": "Отменить отметку можно только во время вращения",
+        }
+
+    payload = data if isinstance(data, dict) else {}
+    question = _personal_question_by_id(payload.get("question_id"))
+    if question is None:
+        return {
+            "ok": False,
+            "error": "personal_question_not_found",
+            "message": "Личный вопрос не найден",
+        }
+    mark = personal_question_meeting_marks.get(question.id)
+    if mark is None:
+        return {
+            "ok": False,
+            "error": "personal_question_not_marked",
+            "message": "У вопроса нет отметки текущей встречи",
+        }
+    event_payload = {
+        "question_id": question.id,
+        "text": question.text,
+        "participant_id": mark["participant_id"],
+        "group_id": mark["group_id"],
+        "name": mark["name"],
+        "asked_session_id": mark["session_id"],
+        "asked_sequence_number": mark["sequence_number"],
+    }
+    try:
+        game_journal.record_event(
+            "personal_question_unasked",
+            f"Отметка личного вопроса отменена: {mark['name']}",
+            event_payload,
+        )
+    except JournalError as error:
+        return _journal_error_payload(error)
+    personal_question_meeting_marks.pop(question.id, None)
+    await _emit_personal_questions_to_admins()
+    return {"ok": True, "personal_questions": _personal_questions_payload()}
+
+
 @sio.event
 async def admin_get_game_history(sid, data=None):
     if not await require_admin(sid):
@@ -2447,6 +2660,7 @@ async def admin_set_current_game_mode(sid, data):
     try:
         mode = game_journal.set_current_mode(payload.get("mode"))
         await _emit_current_game_mode_to_admins()
+        await _emit_personal_questions_to_admins()
         return {"ok": True, "mode": mode}
     except JournalError as error:
         return _journal_error_payload(error)
@@ -2463,6 +2677,7 @@ async def admin_set_game_session_mode(sid, data):
             payload.get("mode"),
         )
         await _emit_current_game_mode_to_admins()
+        await _emit_personal_questions_to_admins()
         return {"ok": True, "mode": mode, "history": game_journal.snapshot()}
     except JournalError as error:
         return _journal_error_payload(error)
