@@ -2332,6 +2332,17 @@ def test_end_meeting_revokes_every_session_and_persists_unfinished_score(monkeyp
     monkeypatch.setattr(main, "app_state", state)
     monkeypatch.setattr(main, "players_list", [admin, player])
     monkeypatch.setattr(main, "media_tokens", {"media-token": {"expires_at": 999.0}})
+    monkeypatch.setattr(
+        main,
+        "personal_question_meeting_marks",
+        {
+            "first-memory": {
+                "participant_id": "participant-1",
+                "group_id": "group-1",
+                "name": "Иван",
+            }
+        },
+    )
     main.game_journal.mark_started()
 
     response = asyncio.run(main.admin_end_meeting("admin"))
@@ -2342,6 +2353,7 @@ def test_end_meeting_revokes_every_session_and_persists_unfinished_score(monkeyp
     assert state["timer"]["discussion_deadline_ms"] is None
     assert state["presentation"]["shared_media"] is None
     assert main.media_tokens == {}
+    assert main.personal_question_meeting_marks == {}
     assert main.players_list == []
     assert main.admin_tokens.validate(admin["token"]) is False
     history = main.game_journal.list_sessions()

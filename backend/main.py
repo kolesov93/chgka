@@ -1586,6 +1586,7 @@ async def admin_end_meeting(sid, data=None):
         )
     score = effects.events[0].payload.get("score", {}) if effects.events else {}
     game_journal.end_current(score)
+    clear_personal_question_meeting_state()
     _supersede_sound_fade(mode="stopped")
     admin_tokens.clear()
     players_list = []
