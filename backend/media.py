@@ -130,6 +130,13 @@ def current_media_catalog(
             catalog,
             question,
             scope="round",
+            only_section="lead_in",
+            section_override="round_lead_in",
+        )
+        _add_question_media(
+            catalog,
+            question,
+            scope="round",
             only_section="question",
             section_override="intro",
         )

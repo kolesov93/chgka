@@ -829,6 +829,44 @@ def test_blackbox_start_natural_end_and_dedicated_stop_are_generation_guarded(mo
     )
 
 
+def test_admin_question_payload_includes_normal_and_blitz_lead_ins(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    state = create_initial_app_state(phase=PHASE_QUESTION_READING)
+    state["game"]["round"] = {"kind": "normal", "sector": 1}
+    pack = parse_question_pack(SAMPLE_PACK)
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "loaded_pack", pack)
+    monkeypatch.setattr(main, "media_tokens", {})
+    monkeypatch.setattr(
+        main,
+        "players_list",
+        [_authorized_admin(monkeypatch, fake_sio)],
+    )
+
+    async def run_flow():
+        await main._emit_current_question_to_admins()
+        normal = next(
+            data
+            for event, data, _kwargs in reversed(fake_sio.events)
+            if event == "admin_question"
+        )
+        assert "Музыка иногда раскрывает" in normal["lead_in_html"]
+        assert "round_lead_in_html" not in normal
+
+        state["game"]["round"] = {"kind": "blitz", "sector": 4, "part_index": 0}
+        await main._emit_current_question_to_admins()
+        blitz = next(
+            data
+            for event, data, _kwargs in reversed(fake_sio.events)
+            if event == "admin_question"
+        )
+        assert "три короткие истории" in blitz["round_lead_in_html"]
+        assert "Начнём с литературы" in blitz["lead_in_html"]
+
+    asyncio.run(run_flow())
+
+
 def test_blackbox_rejects_unmarked_question_and_non_admin(monkeypatch):
     fake_sio = FakeSio(yield_on_emit=False)
     state = create_initial_app_state(phase=PHASE_QUESTION_READING)

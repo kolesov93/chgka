@@ -59,6 +59,7 @@ class Question:
     answer_html: Optional[str] = None
     
     # Optional metadata
+    lead_in_html: Optional[str] = None
     author: Optional[str] = None
     city: Optional[str] = None
     author_photo: Optional[Path] = None
@@ -90,7 +91,7 @@ class QuestionParseError(Exception):
 
 
 _FRONTMATTER_DELIM = "---"
-_SECTION_TITLES = ("Вопрос", "Ответ", "Комментарий", "Источник")
+_SECTION_TITLES = ("Подводка", "Вопрос", "Ответ", "Комментарий", "Источник")
 _SECTION_ORDER = {name: i for i, name in enumerate(_SECTION_TITLES)}
 
 _MEDIA_RE = re.compile(r"!\[(?P<alt>[^\]]*)\]\((?P<path>[^)]+)\)")
@@ -330,7 +331,9 @@ def _validate_section_order(order: list[str]) -> None:
     for name in order:
         idx = _SECTION_ORDER[name]
         if idx < last:
-            raise QuestionParseError("Invalid section order (expected: Вопрос -> Ответ -> Комментарий -> Источник)")
+            raise QuestionParseError(
+                "Invalid section order (expected: Подводка -> Вопрос -> Ответ -> Комментарий -> Источник)"
+            )
         last = idx
 
 
@@ -544,6 +547,8 @@ def _parse_one_question_folder(folder: Path, *, require_id: bool = True) -> Ques
         )
         return sanitize_html(rendered)
 
+    lead_in_html = _render_section(sections.get("Подводка"), "lead_in")
+
     question_html = _render_section(sections.get("Вопрос"), "question")
     if question_html is None:
         # Should be unreachable because we validate "Вопрос" presence above.
@@ -563,6 +568,7 @@ def _parse_one_question_folder(folder: Path, *, require_id: bool = True) -> Ques
         title=title,
         question_html=question_html,
         answer_html=answer_html,
+        lead_in_html=lead_in_html,
         author=author,
         city=city,
         author_photo=author_photo,

@@ -43,6 +43,14 @@ FastAPI + python-socketio (backend/main.py)
 
 The frontend receives the shared game snapshot through `state_update`. Admin-only data uses separate events such as `players_update`, `pack_info`, `admin_question`, and `admin_award_update`; the latter is the only live transport for individual award votes and tally.
 
+`admin_question` may carry `lead_in_html` for the exact normal question/blitz
+part and `round_lead_in_html` for a blitz/superblitz parent. Both remain outside
+the public snapshot and are rendered only during `QUESTION_READING`: the parent
+lead-in precedes the shared blitz introduction, and the part lead-in sits
+immediately before its question. Their Markdown, sanitization and local media
+references use the same parser and tokenized admin media flow as other question
+sections.
+
 `/play` renders the participant-group form and restores only `chgka_player_token`; one login can declare up to twelve fixed physical participants. `/admin` renders the live host application, while `/admin/history` renders only history. Under a non-root Vite base the same routes are prefixed, for example `/chgka/play`, without changing their role semantics. Both admin entrypoints use the host-password form and restore only `chgka_admin_token`. Their login screens are distinguished by `[ведущий]` / `[история игр]` subtitles and route-specific document titles; the player login keeps the unqualified product title and no subtitle. The other stored token is ignored rather than treated as a fallback. A history-only socket is authorized but is not inserted into the live host/player roster, does not create a journal session merely by logging in, and does not take over the live host record when restoring the same token. Logout and expiry stay on the current path. These paths are a UX boundary only: all privileged events still require backend role-plus-token authorization.
 
 UI components may emit existing user actions through the shared socket, but they do not create connections or own session restoration. The decomposition preserves the existing Socket.IO event names, payloads, and flat `state_update` contract.
@@ -60,7 +68,7 @@ During ordinary player gameplay, desktop viewports use a two-column stage: the h
 - `backend/award_voting.py` owns the synchronous post-game award mode, immutable candidate/voter snapshots, host-recorded votes, self-vote guard, tally, tie-break validation and final result. Vote state remains in memory; each accepted change and result is durably journaled.
 - `backend/live_ops.py` owns exceptional admin recovery rules: exact score/sector/team-resource edits, direct round opening, normalized phase forcing, stuck-spin cancellation, and timer repair. It uses the same transport effects without weakening normal transition guards; in particular it cannot add discussion to a credit-repayment round.
 - `backend/sound_control.py` owns the pure generation-based `normal`/`fading`/`stopped` lifecycle and synchronized fade progress math.
-- `backend/questions.py` parses and validates filesystem question packs, mandatory unique UUIDs, required author/optional city/direct author-photo/strict black-box metadata, the optional plain-text personal-question bank, section-aware opaque question-media references, and Markdown sections. `backend/assign_question_ids.py` performs the one-time migration of an otherwise valid old pack.
+- `backend/questions.py` parses and validates filesystem question packs, mandatory unique UUIDs, required author/optional city/direct author-photo/strict black-box metadata, optional admin-only `Подводка` Markdown before each question, the optional plain-text personal-question bank, section-aware opaque question-media references, and Markdown sections. `backend/assign_question_ids.py` performs the one-time migration of an otherwise valid old pack.
 - `backend/game_journal.py` owns the SQLite schema, game-session lifecycle, regular/debug classification, ordered structured events, played-question history and personal-question history projection. `respondent_selected` stores physical/group IDs plus the name snapshot and is joined to the exact opened question/part in session detail. It does not restore `AppState`.
 - `backend/media.py` builds the media catalog for the exact current round/blitz part, creates and validates media-token context, and owns synchronous playback-state transitions.
 - `backend/validate_pack.py` exposes that same parser as the pre-start `python -m validate_pack` CLI; it does not define separate validation rules.

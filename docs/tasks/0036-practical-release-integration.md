@@ -24,7 +24,8 @@ singleton и отдельные admin-only payload для личных вопр�
 
 ## Автоматическая проверка
 
-Интеграционный merge-коммит: `23422db`; UX follow-up: `30d4613`.
+Интеграционный merge-коммит: `23422db`; UX follow-up: `30d4613`; layout
+follow-up: `3c76d68`.
 
 - `python3 -W error -m pytest -q` — 305 passed.
 - `npm ci` — успешно.
