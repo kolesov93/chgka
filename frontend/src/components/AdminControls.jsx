@@ -1,7 +1,6 @@
 import { GameLog } from './GameLog';
 import { IntroHostControls } from './IntroHostControls';
 import { LiveOpsPanel } from './LiveOpsPanel';
-import { CurrentGameModeControl } from './CurrentGameModeControl';
 import { EndMeetingControl } from './EndMeetingControl';
 import { ParticipantRoster } from './ParticipantRoster';
 import { PersonalQuestionsPanel } from './PersonalQuestionsPanel';
@@ -250,12 +249,6 @@ export function AdminControls({
           </div>
         </div>
 
-        <CurrentGameModeControl
-          mode={currentGameMode}
-          loading={gameModeLoading}
-          onModeChange={onGameModeChange}
-        />
-
         {isIntro && <IntroHostControls intro={gameState?.intro} />}
 
         {!isGameOver && !isIntro && (
@@ -298,11 +291,6 @@ export function AdminControls({
           </div>
           </div>
         )}
-
-        <PersonalQuestionsPanel
-          personalQuestions={personalQuestions}
-          addNotification={addNotification}
-        />
 
         {!isIntro && (
           <div className="border border-slate-700 p-3 rounded bg-slate-900/30">
@@ -565,10 +553,17 @@ export function AdminControls({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-slate-700">
+        <div className="flex flex-col gap-2 border-t border-slate-700 pt-2">
+          <PersonalQuestionsPanel
+            personalQuestions={personalQuestions}
+            addNotification={addNotification}
+          />
           <LiveOpsPanel
             gameState={gameState}
             addNotification={addNotification}
+            currentGameMode={currentGameMode}
+            gameModeLoading={gameModeLoading}
+            onGameModeChange={onGameModeChange}
           />
         </div>
 

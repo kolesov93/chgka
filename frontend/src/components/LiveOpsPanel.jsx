@@ -8,11 +8,18 @@ import {
 import { socket } from '../socket';
 import { phaseLabel, questionKindLabel, responseMessage } from '../uiText';
 import { creditRecoveryValue } from '../gameMinutes';
+import { CurrentGameModeControl } from './CurrentGameModeControl';
 import { EndMeetingControl } from './EndMeetingControl';
 
 const buttonClass = 'rounded px-2 py-2 text-[10px] font-bold uppercase tracking-wider transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 
-export function LiveOpsPanel({ gameState, addNotification }) {
+export function LiveOpsPanel({
+  gameState,
+  addNotification,
+  currentGameMode,
+  gameModeLoading,
+  onGameModeChange,
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [znatoki, setZnatoki] = useState(String(gameState?.score?.znatoki ?? 0));
   const [tv, setTv] = useState(String(gameState?.score?.tv ?? 0));
@@ -144,6 +151,12 @@ export function LiveOpsPanel({ gameState, addNotification }) {
 
       {isOpen && (
         <div className="border-t border-red-900/60 p-3 flex flex-col gap-4">
+          <CurrentGameModeControl
+            mode={currentGameMode}
+            loading={gameModeLoading}
+            onModeChange={onGameModeChange}
+          />
+
           <div>
             <div className="text-[10px] uppercase font-bold text-slate-500 mb-2">Точный счёт</div>
             <div className="grid grid-cols-[1fr_auto_1fr_auto] gap-2 items-end">
