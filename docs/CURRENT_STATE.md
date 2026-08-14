@@ -4,7 +4,7 @@
 - Latest completed implementation tasks: `docs/tasks/0033-end-meeting.md`, `docs/tasks/0034-personal-questions.md`, `docs/tasks/0035-award-voting.md`.
 - Active integration handoff: `docs/tasks/0036-practical-release-integration.md`.
 - Integration branch: `task/practical-release`.
-- Status: the first practical-release milestone is integrated locally and ready for the combined manual smoke. Do not merge it into `main` until that checklist passes. The decisive-round task is deferred because the product does not yet model a series of games.
+- Status: the first practical-release milestone and its first UX follow-up are integrated locally and ready for the updated combined manual smoke. Do not merge it into `main` until that checklist passes. The decisive-round task is deferred because the product does not yet model a series of games.
 
 ## Repository checkpoint
 
@@ -12,12 +12,20 @@
   questions and host-recorded post-game award voting. Source commits are
   `ebac281`, `4f841a6` and `3e300dc`; integration commit `23422db` also fixes a
   stale offline player token after a missed `session_ended` and corrects
-  structured reset events to report their actual `PRE_ROUND` target. Local verification passes
-  305 backend tests with warnings as errors, 20 frontend tests, sample-pack
+  structured reset events to report their actual `PRE_ROUND` target. UX
+  follow-up `30d4613` moves the private host ballot into the central final
+  screen, removes the explanatory video-call copy, and replaces repeated
+  per-question participant buttons with one persistent collapsed balance/recipient
+  selector plus a scrollable question list. Personal-question mark/unmark is
+  now available throughout the active meeting rather than only during spin.
+  Local verification passes 305 backend tests with warnings as errors, 80 frontend tests, sample-pack
   validation, root and `/chgka/` production builds and `git diff --check`.
   Native Compose validation remains blocked only by the known local Snap
   `snap-confine` capability defect; Compose files were not changed. The exact
-  combined browser acceptance is in task 0036 and is still pending.
+  A focused in-app browser pass covered six physical participants, assignment
+  during `INTRO`, centered host voting, the player-only candidate view and clean
+  browser consoles. The exact combined browser acceptance is in task 0036 and
+  still awaits the user's pass.
 
 - Task 0032 implementation commit is `803d1d8`, task merge is `e549922`, and remote-integration merge is `beaf31f`. It corrects the new-release runbook to require a committed `main` revision with green GitHub CI and to run `git switch main` before pulling and archiving. The stale branch-specific wording is gone; this is documentation-only and requires no browser smoke.
 

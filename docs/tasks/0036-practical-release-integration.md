@@ -24,11 +24,11 @@ singleton и отдельные admin-only payload для личных вопр�
 
 ## Автоматическая проверка
 
-Интеграционный merge-коммит: `23422db`.
+Интеграционный merge-коммит: `23422db`; UX follow-up: `30d4613`.
 
 - `python3 -W error -m pytest -q` — 305 passed.
 - `npm ci` — успешно.
-- `npm test` — 20 passed.
+- `npm test` — 80 passed.
 - `npm run build` — успешно.
 - `VITE_BASE_PATH=/chgka/ npm run build` — успешно.
 - `python3 -m validate_pack ../fixtures/sample_questions` — sample pack valid,
@@ -36,6 +36,10 @@ singleton и отдельные admin-only payload для личных вопр�
 - `git diff --check` — успешно.
 - `docker compose config --quiet` локально по-прежнему блокируется известной
   ошибкой Snap `snap-confine` с `cap_dac_override`; Compose-файлы не менялись.
+- Локальная browser-проверка follow-up прошла с одной группой из шести человек:
+  свёрнутая панель доступна в `INTRO`, общий баланс и прокручиваемый список
+  компактны, назначение вне вращения обновляет баланс, host ballot занимает
+  центральную область, player видит только кандидатов, ошибок консоли нет.
 
 ## Smoke checklist
 
