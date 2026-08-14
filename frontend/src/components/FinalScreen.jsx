@@ -2,7 +2,7 @@ import { gameOverPresentation } from '../gameOver';
 import { AwardPresentation } from './AwardPresentation';
 
 
-export function FinalScreen({ score, award }) {
+export function FinalScreen({ score, award, children }) {
   const presentation = gameOverPresentation(score);
   const winnerClass = presentation.winner === 'znatoki'
     ? 'text-emerald-300 border-emerald-700/60 bg-emerald-950/30'
@@ -24,7 +24,7 @@ export function FinalScreen({ score, award }) {
           {presentation.detail}
         </div>
       </div>
-      <AwardPresentation award={award} />
+      {children ?? <AwardPresentation award={award} />}
     </div>
   );
 }

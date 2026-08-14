@@ -501,7 +501,6 @@ def test_personal_question_mark_and_unmark_are_structured_and_balanced(monkeypat
     fake_sio = FakeSio(yield_on_emit=False)
     pack = parse_question_pack(SAMPLE_PACK)
     state = create_initial_app_state(phase=PHASE_PRE_ROUND)
-    state["wheel"]["is_spinning"] = True
     group = {
         "sid": "player",
         "name": "Мария, Иван",
@@ -581,7 +580,6 @@ def test_personal_question_unmark_after_reset_cancels_exact_meeting_mark(monkeyp
     fake_sio = FakeSio(yield_on_emit=False)
     pack = parse_question_pack(SAMPLE_PACK)
     state = create_initial_app_state(phase=PHASE_PRE_ROUND)
-    state["wheel"]["is_spinning"] = True
     group = {
         "sid": "player",
         "name": "Мария",
@@ -605,10 +603,8 @@ def test_personal_question_unmark_after_reset_cancels_exact_meeting_mark(monkeyp
             "admin",
             {"question_id": "first-memory", "participant_id": "participant-1"},
         )
-        state["wheel"]["is_spinning"] = False
         await main.admin_reset_to_intro("admin")
         assert "first-memory" in main.personal_question_meeting_marks
-        state["wheel"]["is_spinning"] = True
         return await main.admin_unmark_personal_question(
             "admin",
             {"question_id": "first-memory"},
@@ -648,7 +644,6 @@ def test_debug_personal_question_disappears_when_meeting_state_is_cleared(monkey
     fake_sio = FakeSio(yield_on_emit=False)
     pack = parse_question_pack(SAMPLE_PACK)
     state = create_initial_app_state(phase=PHASE_PRE_ROUND)
-    state["wheel"]["is_spinning"] = True
     group = {
         "sid": "player",
         "name": "Иван",
@@ -680,10 +675,10 @@ def test_debug_personal_question_disappears_when_meeting_state_is_cleared(monkey
     assert main._personal_questions_payload()["questions"][0]["asked"] is False
 
 
-def test_personal_question_actions_require_admin_spin_and_approved_participant(monkeypatch):
+def test_personal_question_actions_require_active_meeting_and_approved_participant(monkeypatch):
     fake_sio = FakeSio(yield_on_emit=False)
     pack = parse_question_pack(SAMPLE_PACK)
-    state = create_initial_app_state(phase=PHASE_PRE_ROUND)
+    state = create_initial_app_state()
     monkeypatch.setattr(main, "sio", fake_sio)
     monkeypatch.setattr(main, "app_state", state)
     monkeypatch.setattr(main, "loaded_pack", pack)
@@ -700,15 +695,15 @@ def test_personal_question_actions_require_admin_spin_and_approved_participant(m
     assert denied == {"ok": False, "error": "not_admin"}
 
     monkeypatch.setattr(main, "require_admin", _allow_admin)
-    not_spinning = asyncio.run(
+    not_started = asyncio.run(
         main.admin_mark_personal_question(
             "admin",
             {"question_id": "first-memory", "participant_id": "participant-1"},
         )
     )
-    assert not_spinning["error"] == "not_spinning"
+    assert not_started["error"] == "meeting_not_started"
 
-    state["wheel"]["is_spinning"] = True
+    state["game"]["phase"] = PHASE_PRE_ROUND
     unavailable = asyncio.run(
         main.admin_mark_personal_question(
             "admin",

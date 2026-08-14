@@ -3,7 +3,6 @@ import { IntroHostControls } from './IntroHostControls';
 import { LiveOpsPanel } from './LiveOpsPanel';
 import { CurrentGameModeControl } from './CurrentGameModeControl';
 import { EndMeetingControl } from './EndMeetingControl';
-import { AwardVotingControls } from './AwardVotingControls';
 import { ParticipantRoster } from './ParticipantRoster';
 import { PersonalQuestionsPanel } from './PersonalQuestionsPanel';
 import { socket } from '../socket';
@@ -33,7 +32,6 @@ export function AdminControls({
   currentGameMode,
   gameModeLoading,
   onGameModeChange,
-  adminAward,
 }) {
   const usedQuestions = gameState?.used_questions || [];
   const phase = gameState?.phase || 'LOGIN';
@@ -301,12 +299,10 @@ export function AdminControls({
           </div>
         )}
 
-        {gameState?.is_spinning && (
-          <PersonalQuestionsPanel
-            personalQuestions={personalQuestions}
-            addNotification={addNotification}
-          />
-        )}
+        <PersonalQuestionsPanel
+          personalQuestions={personalQuestions}
+          addNotification={addNotification}
+        />
 
         {!isIntro && (
           <div className="border border-slate-700 p-3 rounded bg-slate-900/30">
@@ -503,11 +499,6 @@ export function AdminControls({
                 <div className="rounded border border-yellow-800/60 bg-yellow-950/20 px-3 py-3 text-center text-xs font-bold uppercase tracking-widest text-yellow-300">
                   Игра завершена
                 </div>
-                <AwardVotingControls
-                  award={adminAward}
-                  socket={socket}
-                  addNotification={addNotification}
-                />
                 <EndMeetingControl
                   phase={phase}
                   addNotification={addNotification}

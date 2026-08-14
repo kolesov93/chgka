@@ -5,6 +5,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { WaitingRoom } from './components/WaitingRoom';
 import { AdminControls } from './components/AdminControls';
 import { AdminQuestionPanel } from './components/AdminQuestionPanel';
+import { AwardVotingControls } from './components/AwardVotingControls';
 import { BlackboxAudio, BlackboxScreen } from './components/BlackboxPresentation';
 import { FinalScreen } from './components/FinalScreen';
 import { IntroScreen } from './components/IntroScreen';
@@ -196,7 +197,17 @@ function GameApp({ entrypoint }) {
           </div>
         ) : isGameOver ? (
           <div className="w-full flex justify-center mb-4">
-            <FinalScreen score={gameState?.score} award={gameState?.award} />
+            <FinalScreen score={gameState?.score} award={gameState?.award}>
+              {isAdmin && gameState?.award?.status !== 'finalized' ? (
+                <div className="mt-4 w-full max-w-xl">
+                  <AwardVotingControls
+                    award={adminAward}
+                    socket={socket}
+                    addNotification={addNotification}
+                  />
+                </div>
+              ) : undefined}
+            </FinalScreen>
           </div>
         ) : showPlayerGameStage ? (
           <div className="grid w-full items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
@@ -271,7 +282,6 @@ function GameApp({ entrypoint }) {
           currentGameMode={currentGameMode}
           gameModeLoading={gameModeLoading}
           onGameModeChange={changeCurrentGameMode}
-          adminAward={adminAward}
         />
       )}
     </div>

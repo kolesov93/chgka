@@ -2699,11 +2699,11 @@ async def admin_set_award_mode(sid, data):
 async def admin_mark_personal_question(sid, data):
     if not await require_admin(sid):
         return {"ok": False, "error": "not_admin"}
-    if not app_state["wheel"]["is_spinning"]:
+    if app_state["game"]["phase"] == PHASE_LOGIN:
         return {
             "ok": False,
-            "error": "not_spinning",
-            "message": "Личные вопросы можно отмечать только во время вращения",
+            "error": "meeting_not_started",
+            "message": "Сначала начните встречу",
         }
 
     payload = data if isinstance(data, dict) else {}
@@ -2767,11 +2767,11 @@ async def admin_mark_personal_question(sid, data):
 async def admin_unmark_personal_question(sid, data):
     if not await require_admin(sid):
         return {"ok": False, "error": "not_admin"}
-    if not app_state["wheel"]["is_spinning"]:
+    if app_state["game"]["phase"] == PHASE_LOGIN:
         return {
             "ok": False,
-            "error": "not_spinning",
-            "message": "Отменить отметку можно только во время вращения",
+            "error": "meeting_not_started",
+            "message": "Сначала начните встречу",
         }
 
     payload = data if isinstance(data, dict) else {}

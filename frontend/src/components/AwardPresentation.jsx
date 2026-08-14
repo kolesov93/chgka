@@ -40,9 +40,6 @@ export function AwardPresentation({ award }) {
           <CandidateCard key={candidate.candidate_id} candidate={candidate} />
         ))}
       </div>
-      <p className="mt-4 text-center text-xs text-slate-400">
-        Ведущий по очереди принимает голоса по видеосвязи.
-      </p>
     </section>
   );
 }
