@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import sqlite3
 
 import pytest
 
@@ -6,6 +7,7 @@ from game_journal import (
     MODE_DEBUG,
     MODE_REGULAR,
     STATUS_COMPLETED,
+    STATUS_ENDED,
     STATUS_INTERRUPTED,
     STATUS_RESET,
     GameJournal,
@@ -212,3 +214,82 @@ def test_reset_rotates_session_and_restart_marks_open_session_interrupted(journa
     assert restarted.recover_interrupted_sessions() == 1
     sessions = {item["id"]: item for item in restarted.list_sessions()}
     assert sessions["session-after-reset"]["status"] == STATUS_INTERRUPTED
+
+
+def test_end_current_preserves_completed_status_and_ends_unfinished_session(journal_factory):
+    ids = iter(("unfinished", "completed"))
+    journal = journal_factory(id_factory=lambda: next(ids))
+    journal.mark_started()
+    journal.end_current({"znatoki": 3, "tv": 2})
+
+    journal.mark_started()
+    journal.complete_current({"znatoki": 6, "tv": 4})
+    journal.end_current({"znatoki": 6, "tv": 4})
+
+    sessions = {item["id"]: item for item in journal.list_sessions()}
+    assert sessions["unfinished"]["status"] == STATUS_ENDED
+    assert sessions["unfinished"]["score"] == {"znatoki": 3, "tv": 2}
+    assert sessions["completed"]["status"] == STATUS_COMPLETED
+    assert sessions["completed"]["score"] == {"znatoki": 6, "tv": 4}
+    assert journal.snapshot()["current_session"] is None
+
+
+def test_schema_v1_migrates_status_check_without_losing_events(tmp_path):
+    database_path = tmp_path / "legacy-v1.sqlite3"
+    connection = sqlite3.connect(database_path)
+    connection.executescript(
+        """
+        CREATE TABLE game_sessions (
+            id TEXT PRIMARY KEY,
+            mode TEXT NOT NULL CHECK (mode IN ('regular', 'debug')),
+            status TEXT NOT NULL CHECK (
+                status IN ('lobby', 'active', 'completed', 'reset', 'interrupted')
+            ),
+            created_at TEXT NOT NULL,
+            started_at TEXT,
+            ended_at TEXT,
+            pack_fingerprint TEXT NOT NULL,
+            pack_name TEXT NOT NULL,
+            pack_path TEXT NOT NULL,
+            score_znatoki INTEGER,
+            score_tv INTEGER
+        );
+        CREATE TABLE game_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id TEXT NOT NULL REFERENCES game_sessions(id),
+            sequence_number INTEGER NOT NULL,
+            occurred_at TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            display_message TEXT NOT NULL,
+            UNIQUE(session_id, sequence_number)
+        );
+        CREATE INDEX game_events_session_order
+            ON game_events(session_id, sequence_number);
+        CREATE INDEX game_events_type ON game_events(event_type);
+        INSERT INTO game_sessions (
+            id, mode, status, created_at, pack_fingerprint, pack_name, pack_path
+        ) VALUES ('legacy', 'regular', 'active', '2026-08-14', 'fp', 'pack', '/pack');
+        INSERT INTO game_events (
+            session_id, sequence_number, occurred_at,
+            event_type, payload_json, display_message
+        ) VALUES ('legacy', 1, '2026-08-14', 'spin_started', '{}', 'Вращение');
+        PRAGMA user_version = 1;
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    journal = GameJournal(database_path, default_mode=MODE_REGULAR, clock=Clock())
+    journal.initialize()
+    journal.configure_pack(fingerprint="fp", name="pack", path=tmp_path / "pack")
+    journal._current_session_id = "legacy"
+    journal.end_current({"znatoki": 2, "tv": 1})
+
+    detail = journal.get_session("legacy")
+    assert detail["session"]["status"] == STATUS_ENDED
+    assert detail["session"]["score"] == {"znatoki": 2, "tv": 1}
+    assert [event["event_type"] for event in detail["events"]] == ["spin_started"]
+    assert journal._db().execute("PRAGMA user_version").fetchone()[0] == 2
+    assert journal._db().execute("PRAGMA foreign_key_check").fetchall() == []
+    journal.close()

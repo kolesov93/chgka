@@ -8,6 +8,7 @@ import {
 import { socket } from '../socket';
 import { phaseLabel, questionKindLabel, responseMessage } from '../uiText';
 import { creditRecoveryValue } from '../gameMinutes';
+import { EndMeetingControl } from './EndMeetingControl';
 
 const buttonClass = 'rounded px-2 py-2 text-[10px] font-bold uppercase tracking-wider transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 
@@ -292,6 +293,13 @@ export function LiveOpsPanel({ gameState, addNotification }) {
             >
               Сбросить до интро
             </button>
+          </div>
+
+          <div>
+            <div className="text-[10px] uppercase font-bold text-slate-500 mb-2">
+              Завершение встречи
+            </div>
+            <EndMeetingControl phase={phase} addNotification={addNotification} />
           </div>
 
           <div>

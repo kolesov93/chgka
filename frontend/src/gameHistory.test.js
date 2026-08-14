@@ -24,6 +24,7 @@ test('journal labels are Russian and have safe fallbacks', () => {
   assert.equal(gameModeLabel('debug'), 'Тестовая');
   assert.equal(gameModeLabel('other'), 'Неизвестный режим');
   assert.equal(gameStatusLabel('interrupted'), 'Прервана');
+  assert.equal(gameStatusLabel('ended'), 'Завершена ведущим');
   assert.equal(gameScoreLabel({ znatoki: 6, tv: 4 }), '6:4');
   assert.equal(gameScoreLabel(null), '—');
 });

@@ -2,6 +2,7 @@ import { GameLog } from './GameLog';
 import { IntroHostControls } from './IntroHostControls';
 import { LiveOpsPanel } from './LiveOpsPanel';
 import { CurrentGameModeControl } from './CurrentGameModeControl';
+import { EndMeetingControl } from './EndMeetingControl';
 import { ParticipantRoster } from './ParticipantRoster';
 import { socket } from '../socket';
 import {
@@ -487,8 +488,15 @@ export function AdminControls({
               </div>
             )}
             {isGameOver && (
-              <div className="rounded border border-yellow-800/60 bg-yellow-950/20 px-3 py-3 text-center text-xs font-bold uppercase tracking-widest text-yellow-300">
-                Игра завершена
+              <div className="flex flex-col gap-3">
+                <div className="rounded border border-yellow-800/60 bg-yellow-950/20 px-3 py-3 text-center text-xs font-bold uppercase tracking-widest text-yellow-300">
+                  Игра завершена
+                </div>
+                <EndMeetingControl
+                  phase={phase}
+                  addNotification={addNotification}
+                  prominent
+                />
               </div>
             )}
             </div>
