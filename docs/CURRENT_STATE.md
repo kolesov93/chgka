@@ -2,9 +2,9 @@
 
 - Snapshot date: 2026-08-14
 - Latest completed task: `docs/tasks/0032-update-deploy-main-branch.md`
-- Active task: none.
-- Branch: `main`
-- Status: task 0032 is merged and published. The deployment runbook now uses the current `main` release branch; no runtime behavior changed and no manual smoke is required.
+- Active tasks: `docs/tasks/0033-end-meeting.md`, `docs/tasks/0034-personal-questions.md`, `docs/tasks/0035-award-voting.md`.
+- Integration branch: `task/practical-release`.
+- Status: the first practical-release milestone is in progress. End-meeting, personal-question and award-voting work is isolated in three `task/*` branches and will be integrated only after branch-level verification. The decisive-round task is deferred because the product does not yet model a series of games.
 
 ## Repository checkpoint
 
