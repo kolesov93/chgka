@@ -32,6 +32,8 @@
 
 ## Автоматическая и локальная проверка
 
+Implementation commit: `359c45f`.
+
 - `python3 -W error -m pytest -q` — 309 passed.
 - `npm test` — 81 passed.
 - `npm run build` и `VITE_BASE_PATH=/chgka/ npm run build` — успешно.

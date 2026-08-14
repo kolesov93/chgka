@@ -3,8 +3,14 @@
 - Snapshot date: 2026-08-14
 - Latest completed implementation tasks: `docs/tasks/0033-end-meeting.md`, `docs/tasks/0034-personal-questions.md`, `docs/tasks/0035-award-voting.md`.
 - Active integration handoff: `docs/tasks/0036-practical-release-integration.md`.
-- Integration branch: `task/practical-release`.
-- Status: the first practical-release milestone and its first UX follow-up are integrated locally and ready for the updated combined manual smoke. Do not merge it into `main` until that checklist passes. The decisive-round task is deferred because the product does not yet model a series of games.
+- Active feature handoff: `docs/tasks/0037-question-lead-ins.md`.
+- Current branch: `task/question-lead-ins`, based on `task/practical-release`.
+- Status: the first practical-release milestone, its UX/layout follow-ups and
+  question lead-ins are implemented and verified locally. Task 0037 still
+  awaits the focused user smoke before merge back into `task/practical-release`;
+  the combined release must then pass its final acceptance before `main`.
+  The decisive-round task is deferred because the product does not yet model a
+  series of games.
 
 ## Repository checkpoint
 
@@ -18,6 +24,9 @@
   per-question participant buttons with one persistent collapsed balance/recipient
   selector plus a scrollable question list. Personal-question mark/unmark is
   now available throughout the active meeting rather than only during spin.
+  Layout follow-up `3c76d68` places that panel immediately above Live Ops and
+  moves the in-game regular/debug correction inside the recovery panel while
+  preserving the normal waiting-room choice.
   Local verification passes 305 backend tests with warnings as errors, 80 frontend tests, sample-pack
   validation, root and `/chgka/` production builds and `git diff --check`.
   Native Compose validation remains blocked only by the known local Snap
@@ -26,6 +35,15 @@
   during `INTRO`, centered host voting, the player-only candidate view and clean
   browser consoles. The exact combined browser acceptance is in task 0036 and
   still awaits the user's pass.
+
+- Task 0037 implementation commit `359c45f` adds optional `# Подводка` Markdown
+  before `# Вопрос`, including independent parent/part lead-ins for blitz and
+  superblitz. The content remains admin-only, appears as a separate card only
+  in `QUESTION_READING`, uses the existing sanitizer and managed-media flow,
+  and leaves old packs compatible. The sample pack demonstrates normal and
+  parent/part blitz variants. Verification passes 309 backend tests, 81
+  frontend tests, root and `/chgka/` builds, sample-pack validation and clean
+  browser checks for host/player visibility, phase hiding and reconnect.
 
 - Task 0032 implementation commit is `803d1d8`, task merge is `e549922`, and remote-integration merge is `beaf31f`. It corrects the new-release runbook to require a committed `main` revision with green GitHub CI and to run `git switch main` before pulling and archiving. The stale branch-specific wording is gone; this is documentation-only and requires no browser smoke.
 
