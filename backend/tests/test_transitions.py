@@ -15,6 +15,7 @@ from transitions import (
     TransitionError,
     transition_advance_intro,
     transition_complete_spin,
+    transition_end_meeting,
     transition_end_round,
     transition_reset,
     transition_select_respondent,
@@ -282,6 +283,47 @@ def test_reset_invalidates_pending_spin_completion():
     assert state["game"]["used_questions"] == []
     assert effects.stop_sounds is True
     assert effects.clear_admin_question is True
+
+
+def test_end_meeting_resets_to_login_and_invalidates_all_async_generations():
+    state = create_initial_app_state(
+        phase=PHASE_PRE_ROUND,
+        question_types=["normal"] * 13,
+    )
+    started = transition_start_spin(
+        state,
+        raw_angle=20.0,
+        raw_sector=2,
+        duration=5.0,
+    )
+    previous_timer_generation = state["timer"]["generation"]
+    previous_blackbox_generation = state["presentation"]["blackbox_generation"]
+    state["presentation"]["shared_media"] = _shared_image()
+    state["presentation"]["blackbox"] = {
+        "started_at_ms": 1_000,
+        "playback_generation": previous_blackbox_generation,
+    }
+
+    effects = transition_end_meeting(state)
+
+    assert state["game"]["phase"] == PHASE_LOGIN
+    assert state["game"]["score"] == {"znatoki": 0, "tv": 0}
+    assert state["game"]["round"] is None
+    assert state["wheel"]["is_spinning"] is False
+    assert state["wheel"]["spin_id"] > started.spin_id
+    assert state["timer"]["generation"] > previous_timer_generation
+    assert state["presentation"]["blackbox_generation"] > previous_blackbox_generation
+    assert state["presentation"]["shared_media"] is None
+    assert state["presentation"]["blackbox"] is None
+    assert effects.clear_media_tokens is True
+    assert effects.stop_sounds is True
+    assert effects.events[0].event_type == "meeting_ended"
+    with pytest.raises(TransitionError) as exc_info:
+        transition_complete_spin(state, spin_id=started.spin_id)
+    assert exc_info.value.code == "stale_spin"
+    with pytest.raises(TransitionError) as exc_info:
+        transition_end_meeting(state)
+    assert exc_info.value.code == "meeting_not_started"
 
 
 def test_spin_rejects_when_all_sectors_are_used_without_mutation():

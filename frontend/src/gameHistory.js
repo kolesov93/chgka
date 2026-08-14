@@ -7,6 +7,7 @@ const STATUS_LABELS = {
   lobby: 'Ожидание',
   active: 'Идёт',
   completed: 'Завершена',
+  ended: 'Завершена ведущим',
   reset: 'Сброшена',
   interrupted: 'Прервана',
 };

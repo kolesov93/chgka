@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   ADMIN_TOKEN_KEY,
   PLAYER_TOKEN_KEY,
+  clearEndedMeetingSession,
   getAdminExpiryMs,
   getExpiredAdminSession,
   getKickedPlayerNotice,
@@ -109,4 +110,27 @@ test('kicked player notice preserves a server explanation and has a host-worded 
   );
   assert.equal(getKickedPlayerNotice({ message: '   ' }), 'Ведущий отключил вас от игры.');
   assert.equal(getKickedPlayerNotice(), 'Ведущий отключил вас от игры.');
+});
+
+test('meeting end clears both roles and returns a route-neutral login state', () => {
+  const storage = createStorage({
+    [ADMIN_TOKEN_KEY]: 'admin-token',
+    [PLAYER_TOKEN_KEY]: 'player-token',
+  });
+
+  const ended = clearEndedMeetingSession(storage, { message: 'Встреча окончена' });
+
+  assert.equal(storage.getItem(ADMIN_TOKEN_KEY), null);
+  assert.equal(storage.getItem(PLAYER_TOKEN_KEY), null);
+  assert.deepEqual(ended, {
+    role: 'player',
+    name: '',
+    groupId: null,
+    hasJoined: false,
+    isPending: false,
+    players: [],
+    packInfo: null,
+    adminQuestion: null,
+    notice: 'Встреча окончена',
+  });
 });

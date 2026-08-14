@@ -4,6 +4,7 @@ import { socket } from '../socket';
 import {
   ADMIN_TOKEN_KEY,
   PLAYER_TOKEN_KEY,
+  clearEndedMeetingSession,
   getAdminExpiryMs,
   getExpiredAdminSession,
   getKickedPlayerNotice,
@@ -238,6 +239,24 @@ export function useGameSession(entrypoint) {
       socket.connect();
     }
 
+    function onSessionEnded(data) {
+      const ended = clearEndedMeetingSession(localStorage, data);
+      setGameState(null);
+      setMyRole(ended.role);
+      setMyName(ended.name);
+      setMyGroupId(ended.groupId);
+      setHasJoined(ended.hasJoined);
+      setIsPending(ended.isPending);
+      setPlayers(ended.players);
+      setPackInfo(ended.packInfo);
+      setAdminQuestion(ended.adminQuestion);
+      setSessionNotice(ended.notice);
+      setAdminExpiresAtMs(null);
+      setCurrentGameMode(null);
+      setGameModeLoading(false);
+      setNotifications([]);
+    }
+
     function onPackInfo(data) {
       if (data?.pack) setPackInfo(data.pack);
     }
@@ -259,6 +278,7 @@ export function useGameSession(entrypoint) {
     socket.on('join_success', onJoinSuccess);
     socket.on('join_pending', onJoinPending);
     socket.on('kicked', onKicked);
+    socket.on('session_ended', onSessionEnded);
     socket.on('admin_notification', addNotification);
     socket.on('pack_info', onPackInfo);
     socket.on('admin_question', onAdminQuestion);
@@ -278,6 +298,7 @@ export function useGameSession(entrypoint) {
       socket.off('join_success', onJoinSuccess);
       socket.off('join_pending', onJoinPending);
       socket.off('kicked', onKicked);
+      socket.off('session_ended', onSessionEnded);
       socket.off('admin_notification', addNotification);
       socket.off('pack_info', onPackInfo);
       socket.off('admin_question', onAdminQuestion);

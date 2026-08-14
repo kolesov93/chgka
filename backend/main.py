@@ -75,6 +75,7 @@ from transitions import (
     transition_advance_intro,
     transition_end_round,
     transition_early_answer,
+    transition_end_meeting,
     transition_reset,
     transition_repayment_answer,
     transition_request_credit_minute,
@@ -1473,6 +1474,46 @@ async def admin_reset_to_intro(sid, data=None):
         sid,
         lambda: live_ops_reset_to_intro(app_state),
     )
+
+
+@sio.event
+async def admin_end_meeting(sid, data=None):
+    """End the meeting, revoke every session and return every tab to login."""
+
+    global players_list
+
+    if not await require_admin(sid):
+        return {"ok": False, "error": "not_admin"}
+    try:
+        effects = transition_end_meeting(app_state)
+    except TransitionError as error:
+        await _emit_transition_error(sid, error)
+        return {"ok": False, "error": error.code, "message": error.message}
+
+    # Keep all authoritative mutations before the first network await. A late
+    # spin/fade/media callback now sees a new generation or a revoked token.
+    if effects.clear_media_tokens:
+        _clear_all_media_tokens()
+    for event in effects.events:
+        add_log(
+            event.message,
+            event_type=event.event_type,
+            payload=_journal_payload(event),
+        )
+    score = effects.events[0].payload.get("score", {}) if effects.events else {}
+    game_journal.end_current(score)
+    _supersede_sound_fade(mode="stopped")
+    admin_tokens.clear()
+    players_list = []
+
+    await emit_settings_update()
+    await sio.emit("stop_sound")
+    await emit_state_update()
+    await sio.emit(
+        "session_ended",
+        {"message": "Встреча завершена ведущим. Войдите заново для новой встречи."},
+    )
+    return {"ok": True}
 
 
 @sio.event

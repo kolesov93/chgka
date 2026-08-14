@@ -1635,3 +1635,28 @@ def transition_reset(state: AppState) -> TransitionEffects:
         clear_admin_question=True,
         stop_sounds=True,
     )
+
+
+def transition_end_meeting(state: AppState) -> TransitionEffects:
+    """End the physical meeting and invalidate every delayed runtime callback."""
+
+    old_phase = state["game"]["phase"]
+    if old_phase == PHASE_LOGIN:
+        raise TransitionError("meeting_not_started", "Встреча ещё не началась")
+    old_score = dict(state["game"]["score"])
+    reset_app_state(state, phase=PHASE_LOGIN)
+    return TransitionEffects(
+        events=(
+            game_event(
+                "meeting_ended",
+                "Встреча завершена ведущим",
+                previous_phase=old_phase,
+                score=old_score,
+                target_phase=PHASE_LOGIN,
+            ),
+        ),
+        clear_media_tokens=True,
+        clear_admin_question=True,
+        stop_sounds=True,
+        spin_id=state["wheel"]["spin_id"],
+    )

@@ -8,13 +8,20 @@ import pytest
 import main
 from auth import AdminTokenStore
 from game_events import game_event
-from game_journal import MODE_DEBUG, MODE_REGULAR, STATUS_COMPLETED, GameJournal
+from game_journal import (
+    MODE_DEBUG,
+    MODE_REGULAR,
+    STATUS_COMPLETED,
+    STATUS_ENDED,
+    GameJournal,
+)
 from questions import parse_question_pack
 from sound_control import begin_fade, create_sound_control_state
 from state import (
     PHASE_DISCUSSION,
     PHASE_GAME_OVER,
     PHASE_INTRO,
+    PHASE_LOGIN,
     PHASE_POST_ROUND,
     PHASE_PRE_ROUND,
     PHASE_QUESTION_READING,
@@ -2017,6 +2024,114 @@ def test_live_ops_reset_to_intro_stops_audio_and_waits_for_manual_music(monkeypa
         event == "admin_question" and data is None
         for event, data, _kwargs in fake_sio.events
     )
+
+
+def test_end_meeting_revokes_every_session_and_persists_unfinished_score(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    state = create_initial_app_state(
+        phase=PHASE_DISCUSSION,
+        question_types=["normal"] * 13,
+    )
+    state["game"]["score"] = {"znatoki": 3, "tv": 2}
+    state["game"]["round"] = {"kind": "normal", "sector": 2}
+    state["wheel"].update(
+        {"target_angle": 42.0, "playing_sector": 2, "is_spinning": True, "spin_id": 7}
+    )
+    state["timer"].update(
+        {
+            "discussion_deadline_ms": 90_000,
+            "segment": "base",
+            "started_at_ms": 30_000,
+            "generation": 4,
+        }
+    )
+    state["presentation"]["shared_media"] = {
+        "type": "audio",
+        "media_id": "media-token",
+        "media_ref": "question:audio",
+        "section": "question",
+        "name": "audio.mp3",
+        "playback_state": "playing",
+        "position_ms": 0,
+        "started_at_ms": 30_000,
+        "playback_generation": 2,
+        "has_next": False,
+    }
+    admin = _authorized_admin(monkeypatch, fake_sio)
+    player = {
+        "sid": "player",
+        "name": "Иван",
+        "role": "player",
+        "token": "player-token",
+        "group_id": "group-1",
+        "participants": [_respondent()],
+        "online": True,
+        "pending": False,
+    }
+    fake_sio.sessions.update(
+        {
+            "player": {"role": "player", "player_group_id": "group-1"},
+            "history": {
+                "role": "admin",
+                "admin_token": admin["token"],
+                "client_kind": main.HISTORY_CLIENT_KIND,
+            },
+        }
+    )
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "players_list", [admin, player])
+    monkeypatch.setattr(main, "media_tokens", {"media-token": {"expires_at": 999.0}})
+    main.game_journal.mark_started()
+
+    response = asyncio.run(main.admin_end_meeting("admin"))
+
+    assert response == {"ok": True}
+    assert state["game"]["phase"] == PHASE_LOGIN
+    assert state["wheel"]["is_spinning"] is False
+    assert state["timer"]["discussion_deadline_ms"] is None
+    assert state["presentation"]["shared_media"] is None
+    assert main.media_tokens == {}
+    assert main.players_list == []
+    assert main.admin_tokens.validate(admin["token"]) is False
+    history = main.game_journal.list_sessions()
+    assert history[0]["status"] == STATUS_ENDED
+    assert history[0]["score"] == {"znatoki": 3, "tv": 2}
+    detail = main.game_journal.get_session(history[0]["id"])
+    assert detail["events"][-1]["event_type"] == "meeting_ended"
+    assert any(
+        event == "state_update" and data["phase"] == PHASE_LOGIN
+        for event, data, _kwargs in fake_sio.events
+    )
+    assert any(
+        event == "session_ended" and kwargs == {}
+        for event, _data, kwargs in fake_sio.events
+    )
+    assert any(event == "stop_sound" for event, _data, _kwargs in fake_sio.events)
+
+    repeated = asyncio.run(main.admin_end_meeting("admin"))
+    assert repeated == {"ok": False, "error": "not_admin"}
+    assert len(main.game_journal.list_sessions()) == 1
+
+
+def test_end_meeting_keeps_completed_history_status(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    state = create_initial_app_state(phase=PHASE_GAME_OVER)
+    state["game"]["score"] = {"znatoki": 6, "tv": 4}
+    admin = _authorized_admin(monkeypatch, fake_sio)
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "players_list", [admin])
+    monkeypatch.setattr(main, "media_tokens", {})
+    main.game_journal.mark_started()
+    main.game_journal.complete_current(state["game"]["score"])
+
+    response = asyncio.run(main.admin_end_meeting("admin"))
+
+    assert response == {"ok": True}
+    session = main.game_journal.list_sessions()[0]
+    assert session["status"] == STATUS_COMPLETED
+    assert session["score"] == {"znatoki": 6, "tv": 4}
 
 
 def test_live_ops_cancel_spin_prevents_sleeping_handler_completion(monkeypatch):
