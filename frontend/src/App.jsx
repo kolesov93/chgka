@@ -35,6 +35,7 @@ function GameApp({ entrypoint }) {
     adminQuestion,
     currentGameMode,
     gameModeLoading,
+    adminAward,
     isConnected,
     hasJoined,
     isPending,
@@ -117,6 +118,8 @@ function GameApp({ entrypoint }) {
             currentGameMode={currentGameMode}
             gameModeLoading={gameModeLoading}
             onGameModeChange={changeCurrentGameMode}
+            awardMode={gameState?.award?.mode}
+            addNotification={addNotification}
           />
         </>
       );
@@ -127,6 +130,11 @@ function GameApp({ entrypoint }) {
         {userHeader}
         <div className="text-center">
           <h1 className="text-4xl font-bold mb-4 text-yellow-500">Ожидание начала игры</h1>
+          <p className="text-sm text-slate-500">
+            {gameState?.award?.mode === 'none'
+              ? 'После игры голосования не будет'
+              : 'После игры выберем лучшего игрока или вопрос'}
+          </p>
         </div>
       </div>
     );
@@ -187,7 +195,7 @@ function GameApp({ entrypoint }) {
           </div>
         ) : isGameOver ? (
           <div className="w-full flex justify-center mb-4">
-            <FinalScreen score={gameState?.score} />
+            <FinalScreen score={gameState?.score} award={gameState?.award} />
           </div>
         ) : showPlayerGameStage ? (
           <div className="grid w-full items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
@@ -261,6 +269,7 @@ function GameApp({ entrypoint }) {
           currentGameMode={currentGameMode}
           gameModeLoading={gameModeLoading}
           onGameModeChange={changeCurrentGameMode}
+          adminAward={adminAward}
         />
       )}
     </div>
