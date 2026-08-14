@@ -10,9 +10,9 @@
 
 - Tasks 0033–0035 implement full meeting termination, pack-backed personal
   questions and host-recorded post-game award voting. Source commits are
-  `ebac281`, `4f841a6` and `3e300dc`; integration also fixes a stale offline
-  player token after a missed `session_ended` and corrects structured reset
-  events to report their actual `PRE_ROUND` target. Local verification passes
+  `ebac281`, `4f841a6` and `3e300dc`; integration commit `23422db` also fixes a
+  stale offline player token after a missed `session_ended` and corrects
+  structured reset events to report their actual `PRE_ROUND` target. Local verification passes
   305 backend tests with warnings as errors, 20 frontend tests, sample-pack
   validation, root and `/chgka/` production builds and `git diff --check`.
   Native Compose validation remains blocked only by the known local Snap

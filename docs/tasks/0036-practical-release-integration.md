@@ -24,6 +24,8 @@ singleton и отдельные admin-only payload для личных вопр�
 
 ## Автоматическая проверка
 
+Интеграционный merge-коммит: `23422db`.
+
 - `python3 -W error -m pytest -q` — 305 passed.
 - `npm ci` — успешно.
 - `npm test` — 20 passed.
