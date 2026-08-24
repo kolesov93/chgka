@@ -1,14 +1,12 @@
 # CHGKA Web Current State
 
-- Snapshot date: 2026-08-14
-- Latest completed implementation tasks: `docs/tasks/0033-end-meeting.md`, `docs/tasks/0034-personal-questions.md`, `docs/tasks/0035-award-voting.md`.
+- Snapshot date: 2026-08-24
+- Latest completed implementation tasks: `docs/tasks/0033-end-meeting.md`, `docs/tasks/0034-personal-questions.md`, `docs/tasks/0035-award-voting.md`, `docs/tasks/0037-question-lead-ins.md`.
 - Active integration handoff: `docs/tasks/0036-practical-release-integration.md`.
-- Active feature handoff: `docs/tasks/0037-question-lead-ins.md`.
-- Current branch: `task/question-lead-ins`, based on `task/practical-release`.
+- Current branch: `task/practical-release`.
 - Status: the first practical-release milestone, its UX/layout follow-ups and
-  question lead-ins are implemented and verified locally. Task 0037 still
-  awaits the focused user smoke before merge back into `task/practical-release`;
-  the combined release must then pass its final acceptance before `main`.
+  question lead-ins are implemented, verified and consolidated on one branch.
+  The combined release must still pass its final acceptance before `main`.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
@@ -43,7 +41,8 @@
   and leaves old packs compatible. The sample pack demonstrates normal and
   parent/part blitz variants. Verification passes 309 backend tests, 81
   frontend tests, root and `/chgka/` builds, sample-pack validation and clean
-  browser checks for host/player visibility, phase hiding and reconnect.
+  browser checks for host/player visibility, phase hiding and reconnect. It was
+  merged into `task/practical-release` as `2a6ea37` after focused acceptance.
 
 - Task 0032 implementation commit is `803d1d8`, task merge is `e549922`, and remote-integration merge is `beaf31f`. It corrects the new-release runbook to require a committed `main` revision with green GitHub CI and to run `git switch main` before pulling and archiving. The stale branch-specific wording is gone; this is documentation-only and requires no browser smoke.
 

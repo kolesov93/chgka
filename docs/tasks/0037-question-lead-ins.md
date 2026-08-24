@@ -32,7 +32,8 @@
 
 ## Автоматическая и локальная проверка
 
-Implementation commit: `359c45f`.
+Implementation commit: `359c45f`; merge into `task/practical-release`:
+`2a6ea37`.
 
 - `python3 -W error -m pytest -q` — 309 passed.
 - `npm test` — 81 passed.
@@ -63,4 +64,5 @@ Implementation commit: `359c45f`.
    порядок `Подводка к блицу` → `Вступление` → `Подводка` → `Вопрос`;
    отсутствующие уровни не оставляют пустых блоков.
 
-Ручной smoke ожидает прохождения перед merge в `task/practical-release`.
+Focused browser smoke и пользовательская приёмка пройдены; задача вмерджена в
+`task/practical-release`.

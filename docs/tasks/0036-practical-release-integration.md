@@ -16,6 +16,8 @@
   физическим участникам и regular/debug-проекция истории.
 - `docs/tasks/0035-award-voting.md` — режим `Лучший игрок/вопрос` или
   `Без голосования`, host-entered голоса, tie-break и публичный победитель.
+- `docs/tasks/0037-question-lead-ins.md` — необязательные admin-only подводки
+  обычных вопросов, блицев/суперблицев и их отдельных частей.
 
 Интеграция сохраняет один backend-authoritative `AppState`, один Socket.IO
 singleton и отдельные admin-only payload для личных вопросов и полного снимка
@@ -25,11 +27,11 @@ singleton и отдельные admin-only payload для личных вопр�
 ## Автоматическая проверка
 
 Интеграционный merge-коммит: `23422db`; UX follow-up: `30d4613`; layout
-follow-up: `3c76d68`.
+follow-up: `3c76d68`; merge подводок: `2a6ea37`.
 
-- `python3 -W error -m pytest -q` — 305 passed.
+- `python3 -W error -m pytest -q` — 309 passed.
 - `npm ci` — успешно.
-- `npm test` — 80 passed.
+- `npm test` — 81 passed.
 - `npm run build` — успешно.
 - `VITE_BASE_PATH=/chgka/ npm run build` — успешно.
 - `python3 -m validate_pack ../fixtures/sample_questions` — sample pack valid,
@@ -44,6 +46,9 @@ follow-up: `3c76d68`.
 - Layout follow-up проверен отдельно: после старта `Личные вопросы` находятся
   непосредственно над `Восстановление игры`; regular/debug-контрол отсутствует
   в обычной панели и появляется первым внутри раскрытого recovery-блока.
+- Подводки проверены отдельно для обычного вопроса, вопроса без подводки и
+  блица с общей и собственной подводками: они видны только ведущему во время
+  чтения, сохраняют нужный порядок и не оставляют пустых блоков.
 
 ## Smoke checklist
 
