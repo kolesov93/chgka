@@ -162,6 +162,20 @@ Supported question kinds are `normal`, `blitz`, and `superblitz`. Blitz variants
 
 The parser validates required sectors and sections, section order, media existence and usage, supported extensions, local media-path containment, and blitz structure. Extra two-digit numeric sector directories are rejected; named root-level auxiliary directories are ignored. It intentionally supports only simple `key: value` frontmatter rather than the full YAML language. The authoring contract and validator usage are documented in `docs/QUESTION_PACKS.md`.
 
+`backend/pack_studio/` is separate local authoring tooling, not part of the
+production runtime or containers. The root `pack-studio` launcher requires
+explicit non-overlapping source/output directories, binds its FastAPI UI only
+to `127.0.0.1`, and exposes filesystem-backed image variants only through
+opaque discovered asset IDs plus a random session token. It reuses
+`parse_question_pack` for discovery and final validation. Candidate files live
+in a process-temporary cache; output preserves every relative filename and
+extension, stores only the selected bytes plus `.chgka-pack-studio.json`, and
+is rebuilt atomically from source. The manifest contains no absolute source
+path, and each decision is restored only while its source-image SHA-256 still
+matches. Source `.git` metadata and an old Studio marker are deliberately not
+hashed or copied into deploy-output. Pillow is therefore a local/CI tools
+dependency, not a production backend dependency.
+
 Markdown is converted to HTML on the backend and then sanitized through a strict allowlist. Safe formatting and links remain available; executable/embedded content, event/style attributes, unsafe URL schemes, and raw image elements are removed. Generated `span.media-placeholder[data-media-ref]` elements remain available to the managed admin media flow.
 
 ## Black-box presentation

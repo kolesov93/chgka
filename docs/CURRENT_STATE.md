@@ -3,14 +3,31 @@
 - Snapshot date: 2026-08-24
 - Latest completed milestone: `docs/tasks/0036-practical-release-integration.md`,
   comprising tasks 0033–0035 and 0037.
-- Current branch: `main`.
+- Current branch: `task/pack-studio`.
 - Status: the first practical-release milestone, its UX/layout follow-ups and
   question lead-ins are implemented, verified and merged into `main` as
-  `c6da221` after user acceptance.
+  `c6da221` after user acceptance. Task 0038 implements the separate local Pack
+  Studio and is ready for focused user smoke before merge.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
 ## Repository checkpoint
+
+- Task 0038 adds the root `pack-studio` launcher and loopback-only graphical
+  optimizer under `backend/pack_studio/`. Both source and output are explicit,
+  non-overlapping paths; source is never mutated, foreign nonempty output is
+  refused, and resumable decisions are bound to source-image SHA-256 without
+  exposing the absolute source path in the generated marker. The UI discovers
+  only parsed author/question images, preserves filenames/extensions, offers
+  original/lossless/careful/compact variants, role-aware recommendations,
+  side-by-side/shutter/A-B/diff inspection, synchronized zoom and fullscreen
+  fallback, and atomically rebuilds an output that passes the production pack
+  parser. Pillow is a tools/CI dependency only. Verification passes 320 backend
+  tests with warnings as errors, 21 frontend test-files, root and `/chgka/`
+  builds, sample validation, JS/launcher syntax and `git diff --check`. A real
+  local browser pass covered discovery, filtering, comparison, decision,
+  reload/resume and a complete validated build; the exact acceptance smoke is
+  in `docs/tasks/0038-pack-studio.md`.
 
 - Tasks 0033–0035 implement full meeting termination, pack-backed personal
   questions and host-recorded post-game award voting. Source commits are
