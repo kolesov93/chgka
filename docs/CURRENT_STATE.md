@@ -1,12 +1,12 @@
 # CHGKA Web Current State
 
 - Snapshot date: 2026-08-24
-- Latest completed implementation tasks: `docs/tasks/0033-end-meeting.md`, `docs/tasks/0034-personal-questions.md`, `docs/tasks/0035-award-voting.md`, `docs/tasks/0037-question-lead-ins.md`.
-- Active integration handoff: `docs/tasks/0036-practical-release-integration.md`.
-- Current branch: `task/practical-release`.
+- Latest completed milestone: `docs/tasks/0036-practical-release-integration.md`,
+  comprising tasks 0033–0035 and 0037.
+- Current branch: `main`.
 - Status: the first practical-release milestone, its UX/layout follow-ups and
-  question lead-ins are implemented, verified and consolidated on one branch.
-  The combined release must still pass its final acceptance before `main`.
+  question lead-ins are implemented, verified and merged into `main` as
+  `c6da221` after user acceptance.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
@@ -25,14 +25,14 @@
   Layout follow-up `3c76d68` places that panel immediately above Live Ops and
   moves the in-game regular/debug correction inside the recovery panel while
   preserving the normal waiting-room choice.
-  Local verification passes 305 backend tests with warnings as errors, 80 frontend tests, sample-pack
+  Local verification passes 309 backend tests with warnings as errors, 81 frontend tests, sample-pack
   validation, root and `/chgka/` production builds and `git diff --check`.
   Native Compose validation remains blocked only by the known local Snap
-  `snap-confine` capability defect; Compose files were not changed. The exact
-  A focused in-app browser pass covered six physical participants, assignment
+  `snap-confine` capability defect; Compose files were not changed. A focused
+  in-app browser pass covered six physical participants, assignment
   during `INTRO`, centered host voting, the player-only candidate view and clean
-  browser consoles. The exact combined browser acceptance is in task 0036 and
-  still awaits the user's pass.
+  browser consoles. The user accepted the integrated result and authorized its
+  merge into `main`; the full reproducible smoke remains documented in task 0036.
 
 - Task 0037 implementation commit `359c45f` adds optional `# Подводка` Markdown
   before `# Вопрос`, including independent parent/part lead-ins for blitz and
