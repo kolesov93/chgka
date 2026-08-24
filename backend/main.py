@@ -700,6 +700,7 @@ async def _emit_current_question_to_admins() -> None:
             {
                 "round_title": q.title,
                 "part_index": part_index,
+                "round_lead_in_html": q.lead_in_html,
                 "intro_html": q.question_html,
             }
         )
@@ -708,6 +709,7 @@ async def _emit_current_question_to_admins() -> None:
                 {
                     "title": part.title,
                     "author": part.author,
+                    "lead_in_html": part.lead_in_html,
                     "question_html": part.question_html,
                     "answer_html": part.answer_html,
                     "comment_html": part.comment_html,
@@ -719,6 +721,7 @@ async def _emit_current_question_to_admins() -> None:
             {
                 "title": q.title,
                 "author": q.author,
+                "lead_in_html": q.lead_in_html,
                 "question_html": q.question_html,
                 "answer_html": q.answer_html,
                 "comment_html": q.comment_html,

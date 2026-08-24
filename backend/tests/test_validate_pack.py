@@ -354,6 +354,56 @@ def test_pack_parses_blackbox_for_question_and_blitz_part(tmp_path):
     assert [item.blackbox for item in pack.get_by_sector(4).parts] == [False, True, False]
 
 
+def test_pack_parses_optional_normal_and_blitz_lead_ins():
+    pack = parse_question_pack(SAMPLE_DIR)
+
+    assert "Музыка иногда раскрывает" in pack.get_by_sector(1).lead_in_html
+    assert pack.get_by_sector(2).lead_in_html is None
+    assert "три короткие истории" in pack.get_by_sector(4).lead_in_html
+    assert "Начнём с литературы" in pack.get_by_sector(4).parts[0].lead_in_html
+    assert pack.get_by_sector(4).parts[1].lead_in_html is None
+
+
+def test_pack_sanitizes_lead_in_and_tracks_its_media(tmp_path):
+    pack_path = _copy_sample_pack(tmp_path)
+    folder = pack_path / "01"
+    media_dir = folder / "media"
+    media_dir.mkdir(exist_ok=True)
+    (media_dir / "lead.jpg").write_bytes(b"lead image")
+    question_path = folder / "question.md"
+    question_path.write_text(
+        question_path.read_text(encoding="utf-8").replace(
+            "Музыка иногда раскрывает учёного лучше любой формулы.",
+            '<script>alert("x")</script>\n\nБезопасная подводка. '
+            "![Картинка](media/lead.jpg)",
+        ),
+        encoding="utf-8",
+    )
+
+    question = parse_question_pack(pack_path).get_by_sector(1)
+
+    assert "script" not in question.lead_in_html
+    assert "Безопасная подводка" in question.lead_in_html
+    assert 'class="media-placeholder"' in question.lead_in_html
+    assert len(question.media) == 1
+    assert question.media[0].section == "lead_in"
+
+
+def test_pack_rejects_lead_in_after_question(tmp_path):
+    pack_path = _copy_sample_pack(tmp_path)
+    question_path = pack_path / "02" / "question.md"
+    question_path.write_text(
+        question_path.read_text(encoding="utf-8").replace(
+            "# Ответ",
+            "# Подводка\n\nСлишком поздняя подводка.\n\n# Ответ",
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(QuestionParseError, match="Invalid section order"):
+        parse_question_pack(pack_path)
+
+
 @pytest.mark.parametrize("value", ["yes", "1", "", "null"])
 def test_pack_rejects_non_boolean_blackbox(tmp_path, value):
     pack_path = _copy_sample_pack(tmp_path)
