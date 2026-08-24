@@ -21,6 +21,8 @@ test('question kinds and media metadata have Russian display labels', () => {
   assert.equal(questionKindLabel('unknown'), 'неизвестный тип вопроса');
   assert.equal(mediaSectionLabel('answer'), 'ответ');
   assert.equal(mediaSectionLabel('author'), 'автор вопроса');
+  assert.equal(mediaSectionLabel('lead_in'), 'подводка');
+  assert.equal(mediaSectionLabel('round_lead_in'), 'подводка к блицу');
   assert.equal(mediaSectionLabel('unknown'), 'неизвестная секция');
   assert.equal(mediaTypeLabel('image'), 'изображение');
   assert.equal(mediaTypeLabel('unknown'), 'медиа');

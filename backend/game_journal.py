@@ -18,10 +18,11 @@ GAME_MODES = (MODE_REGULAR, MODE_DEBUG)
 STATUS_LOBBY = "lobby"
 STATUS_ACTIVE = "active"
 STATUS_COMPLETED = "completed"
+STATUS_ENDED = "ended"
 STATUS_RESET = "reset"
 STATUS_INTERRUPTED = "interrupted"
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class JournalError(RuntimeError):
@@ -80,22 +81,26 @@ class GameJournal:
                 check_same_thread=False,
             )
             connection.row_factory = sqlite3.Row
-            connection.execute("PRAGMA foreign_keys = ON")
             if self._db_path != ":memory:":
                 connection.execute("PRAGMA journal_mode = WAL")
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, SCHEMA_VERSION):
+            if version not in (0, 1, SCHEMA_VERSION):
                 connection.close()
                 raise JournalError(
                     f"Unsupported game journal schema version: {version}"
                 )
+            if version == 1:
+                self._migrate_v1_to_v2(connection)
+            connection.execute("PRAGMA foreign_keys = ON")
             connection.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS game_sessions (
                     id TEXT PRIMARY KEY,
                     mode TEXT NOT NULL CHECK (mode IN ('regular', 'debug')),
                     status TEXT NOT NULL CHECK (
-                        status IN ('lobby', 'active', 'completed', 'reset', 'interrupted')
+                        status IN (
+                            'lobby', 'active', 'completed', 'ended', 'reset', 'interrupted'
+                        )
                     ),
                     created_at TEXT NOT NULL,
                     started_at TEXT,
@@ -127,6 +132,81 @@ class GameJournal:
             connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             connection.commit()
             self._connection = connection
+
+    @staticmethod
+    def _migrate_v1_to_v2(connection: sqlite3.Connection) -> None:
+        """Expand the immutable session-status CHECK without losing journal data."""
+
+        connection.execute("PRAGMA foreign_keys = OFF")
+        connection.executescript(
+            """
+            BEGIN IMMEDIATE;
+
+            ALTER TABLE game_events RENAME TO game_events_v1;
+            DROP INDEX IF EXISTS game_events_session_order;
+            DROP INDEX IF EXISTS game_events_type;
+            ALTER TABLE game_sessions RENAME TO game_sessions_v1;
+
+            CREATE TABLE game_sessions (
+                id TEXT PRIMARY KEY,
+                mode TEXT NOT NULL CHECK (mode IN ('regular', 'debug')),
+                status TEXT NOT NULL CHECK (
+                    status IN (
+                        'lobby', 'active', 'completed', 'ended', 'reset', 'interrupted'
+                    )
+                ),
+                created_at TEXT NOT NULL,
+                started_at TEXT,
+                ended_at TEXT,
+                pack_fingerprint TEXT NOT NULL,
+                pack_name TEXT NOT NULL,
+                pack_path TEXT NOT NULL,
+                score_znatoki INTEGER,
+                score_tv INTEGER
+            );
+
+            INSERT INTO game_sessions (
+                id, mode, status, created_at, started_at, ended_at,
+                pack_fingerprint, pack_name, pack_path, score_znatoki, score_tv
+            )
+            SELECT
+                id, mode, status, created_at, started_at, ended_at,
+                pack_fingerprint, pack_name, pack_path, score_znatoki, score_tv
+            FROM game_sessions_v1;
+
+            CREATE TABLE game_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL REFERENCES game_sessions(id),
+                sequence_number INTEGER NOT NULL,
+                occurred_at TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                display_message TEXT NOT NULL,
+                UNIQUE(session_id, sequence_number)
+            );
+
+            INSERT INTO game_events (
+                id, session_id, sequence_number, occurred_at,
+                event_type, payload_json, display_message
+            )
+            SELECT
+                id, session_id, sequence_number, occurred_at,
+                event_type, payload_json, display_message
+            FROM game_events_v1;
+
+            DROP TABLE game_events_v1;
+            DROP TABLE game_sessions_v1;
+
+            CREATE INDEX game_events_session_order
+                ON game_events(session_id, sequence_number);
+            CREATE INDEX game_events_type
+                ON game_events(event_type);
+
+            PRAGMA user_version = 2;
+            COMMIT;
+            """
+        )
+        connection.execute("PRAGMA foreign_keys = ON")
 
     def close(self) -> None:
         with self._lock:
@@ -323,6 +403,37 @@ class GameJournal:
                         self._current_session_id,
                     ),
                 )
+
+    def end_current(self, score: Mapping[str, object]) -> None:
+        """Close the current meeting without changing an already completed game."""
+
+        with self._lock:
+            if self._current_session_id is None:
+                self._pending_mode = self._default_mode
+                return
+            with self._db() as connection:
+                row = connection.execute(
+                    "SELECT status FROM game_sessions WHERE id = ?",
+                    (self._current_session_id,),
+                ).fetchone()
+                if row is not None and row["status"] != STATUS_COMPLETED:
+                    connection.execute(
+                        """
+                        UPDATE game_sessions
+                        SET status = ?, ended_at = ?,
+                            score_znatoki = ?, score_tv = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            STATUS_ENDED,
+                            self._timestamp(),
+                            score.get("znatoki"),
+                            score.get("tv"),
+                            self._current_session_id,
+                        ),
+                    )
+            self._current_session_id = None
+            self._pending_mode = self._default_mode
 
     def rotate_after_reset(self, score: Mapping[str, object]) -> str:
         with self._lock:
@@ -528,6 +639,99 @@ class GameJournal:
                 reverse=True,
             )
 
+    def personal_question_history(self) -> list[dict]:
+        """Project durable personal-question usage from regular sessions only.
+
+        An ``unasked`` event targets one exact ``asked`` session/sequence. It
+        therefore survives journal rotation while fixing a meeting mark, but
+        cannot erase an older independent regular-session fact.
+        """
+
+        with self._lock:
+            rows = self._db().execute(
+                """
+                SELECT e.session_id, e.sequence_number, e.occurred_at,
+                       e.event_type, e.payload_json, s.mode
+                FROM game_events e
+                JOIN game_sessions s ON s.id = e.session_id
+                WHERE e.event_type IN (
+                    'personal_question_asked',
+                    'personal_question_unasked'
+                )
+                ORDER BY e.id ASC
+                """
+            ).fetchall()
+
+            regular_marks: dict[tuple[str, int], dict] = {}
+            for row in rows:
+                payload = json.loads(row["payload_json"])
+                question_id = payload.get("question_id")
+                if not isinstance(question_id, str) or not question_id:
+                    continue
+                if row["event_type"] == "personal_question_unasked":
+                    asked_session_id = payload.get("asked_session_id")
+                    asked_sequence_number = payload.get("asked_sequence_number")
+                    if (
+                        isinstance(asked_session_id, str)
+                        and isinstance(asked_sequence_number, int)
+                        and not isinstance(asked_sequence_number, bool)
+                    ):
+                        regular_marks.pop(
+                            (asked_session_id, asked_sequence_number),
+                            None,
+                        )
+                    else:
+                        # Backward-compatible fallback for events written before
+                        # targeted meeting marks existed: only the latest mark
+                        # in this same session may be cancelled.
+                        same_session_marks = [
+                            key
+                            for key, mark in regular_marks.items()
+                            if key[0] == row["session_id"]
+                            and mark.get("question_id") == question_id
+                        ]
+                        if same_session_marks:
+                            regular_marks.pop(max(same_session_marks), None)
+                    continue
+                if row["mode"] != MODE_REGULAR:
+                    continue
+                regular_marks[(row["session_id"], row["sequence_number"])] = {
+                    **payload,
+                    "asked_at": row["occurred_at"],
+                    "session_id": row["session_id"],
+                    "sequence_number": row["sequence_number"],
+                }
+
+            history: dict[str, dict] = {}
+            for mark in regular_marks.values():
+                question_id = mark["question_id"]
+                item = history.setdefault(
+                    question_id,
+                    {
+                        **mark,
+                        "ask_count": 0,
+                        "first_asked_at": mark["asked_at"],
+                    },
+                )
+                item["ask_count"] += 1
+                if mark["asked_at"] >= item["asked_at"]:
+                    first_asked_at = item["first_asked_at"]
+                    ask_count = item["ask_count"]
+                    item.clear()
+                    item.update(
+                        {
+                            **mark,
+                            "ask_count": ask_count,
+                            "first_asked_at": first_asked_at,
+                        }
+                    )
+
+            return sorted(
+                history.values(),
+                key=lambda item: (item.get("asked_at", ""), item["question_id"]),
+                reverse=True,
+            )
+
     def snapshot(self, *, limit: int = 50, mode: str | None = None) -> dict:
         with self._lock:
             current = None
@@ -538,4 +742,5 @@ class GameJournal:
                 "current_session": current,
                 "sessions": self.list_sessions(limit=limit, mode=mode),
                 "used_questions": self.used_questions(),
+                "personal_questions": self.personal_question_history(),
             }

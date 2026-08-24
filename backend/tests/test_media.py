@@ -154,15 +154,25 @@ def test_sector_thirteen_uses_static_special_asset():
 
 
 def test_blitz_catalog_contains_intro_and_current_part_only(tmp_path):
+    top_lead = _media(
+        tmp_path / "top-lead.mp3",
+        ref="top-lead",
+        section="lead_in",
+    )
     top = _media(tmp_path / "top.mp3", ref="top")
+    part_lead = _media(
+        tmp_path / "part-lead.mp3",
+        ref="part-lead",
+        section="lead_in",
+    )
     part_zero = _media(tmp_path / "part-zero.mp3", ref="part-zero")
     part_one = _media(tmp_path / "part-one.mp3", ref="part-one")
     blitz = _question(
         "Blitz",
-        media=[top],
+        media=[top_lead, top],
         qtype=QuestionType.BLITZ,
         parts=[
-            _question("Part 1", media=[part_zero]),
+            _question("Part 1", media=[part_lead, part_zero]),
             _question("Part 2", media=[part_one]),
             _question("Part 3"),
         ],
@@ -177,9 +187,13 @@ def test_blitz_catalog_contains_intro_and_current_part_only(tmp_path):
 
     catalog = current_media_catalog(pack, state)
 
-    assert set(catalog) == {"top", "part-zero"}
+    assert set(catalog) == {"top-lead", "top", "part-lead", "part-zero"}
+    assert catalog["top-lead"].scope == "round"
+    assert catalog["top-lead"].section == "round_lead_in"
     assert catalog["top"].scope == "round"
     assert catalog["top"].section == "intro"
+    assert catalog["part-lead"].scope == "part"
+    assert catalog["part-lead"].section == "lead_in"
     assert catalog["part-zero"].scope == "part"
 
     token = create_media_token_info(

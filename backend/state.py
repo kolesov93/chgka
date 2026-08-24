@@ -41,6 +41,9 @@ SharedMediaType = Literal["image", "audio", "video"]
 MediaPlaybackState = Literal["stopped", "playing", "paused"]
 TimerSegment = Literal["base", "earned", "credit"]
 StrategyRequestType = Literal["early_answer", "credit", "repayment"]
+AwardMode = Literal["best", "none"]
+AwardStatus = Literal["pending", "voting", "finalized"]
+AwardCandidateKind = Literal["participant", "question"]
 
 
 class ScoreState(TypedDict):
@@ -91,6 +94,64 @@ class TeamState(TypedDict):
     captain: Optional[RespondentState]
     earned_minutes: int
     credit: CreditState
+
+
+class AwardParticipantState(TypedDict):
+    """Physical participant eligible to vote or receive the player award."""
+
+    participant_id: str
+    group_id: str
+    name: str
+
+
+class AwardQuestionState(TypedDict, total=False):
+    """Exact normal question or blitz part that earned a viewers' point."""
+
+    question_id: str
+    title: str
+    author: str
+    sector: int
+    kind: QuestionKind
+    part_index: Optional[int]
+
+
+class AwardCandidateState(TypedDict, total=False):
+    """One immutable candidate exposed after award voting starts."""
+
+    candidate_id: str
+    kind: AwardCandidateKind
+    title: str
+    author: Optional[str]
+    participant_id: str
+    group_id: str
+    question_id: str
+    sector: int
+    question_kind: QuestionKind
+    part_index: Optional[int]
+
+
+class AwardState(TypedDict):
+    """Internal award mode, eligibility, host-entered votes and result."""
+
+    mode: AwardMode
+    locked: bool
+    status: AwardStatus
+    game_winner: Optional[Literal["znatoki", "tv"]]
+    eligible_participants: list[AwardParticipantState]
+    tv_questions: list[AwardQuestionState]
+    candidates: list[AwardCandidateState]
+    votes: dict[str, str]
+    winner: Optional[AwardCandidateState]
+
+
+class PublicAwardState(TypedDict):
+    """Safe award data shared with players; votes and tally stay admin-only."""
+
+    mode: AwardMode
+    locked: bool
+    status: AwardStatus
+    candidates: list[AwardCandidateState]
+    winner: Optional[AwardCandidateState]
 
 
 class RoundState(TypedDict, total=False):
@@ -184,6 +245,9 @@ class GameProgressState(TypedDict):
 
     # Captain, earned minutes and the distinct credit lifecycle.
     team: TeamState
+
+    # Post-game best-player/best-question award flow.
+    award: AwardState
 
 
 class WheelState(TypedDict):
@@ -312,6 +376,7 @@ class PublicGameState(TypedDict):
     intro: Optional[PublicIntroState]
     shared_media: Optional[PublicSharedMediaState]
     blackbox: Optional[PublicBlackboxState]
+    award: PublicAwardState
 
 
 class AppState(TypedDict):
@@ -348,6 +413,17 @@ def create_initial_app_state(
                     "repayment_scheduled": False,
                     "forced": False,
                 },
+            },
+            "award": {
+                "mode": "best",
+                "locked": False,
+                "status": "pending",
+                "game_winner": None,
+                "eligible_participants": [],
+                "tv_questions": [],
+                "candidates": [],
+                "votes": {},
+                "winner": None,
             },
         },
         "wheel": {
@@ -497,5 +573,12 @@ def public_game_state(
             "intro": intro,
             "shared_media": shared_media,
             "blackbox": blackbox,
+            "award": {
+                "mode": state["game"]["award"]["mode"],
+                "locked": state["game"]["award"]["locked"],
+                "status": state["game"]["award"]["status"],
+                "candidates": state["game"]["award"]["candidates"],
+                "winner": state["game"]["award"]["winner"],
+            },
         }
     )

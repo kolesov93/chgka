@@ -5,6 +5,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { WaitingRoom } from './components/WaitingRoom';
 import { AdminControls } from './components/AdminControls';
 import { AdminQuestionPanel } from './components/AdminQuestionPanel';
+import { AwardVotingControls } from './components/AwardVotingControls';
 import { BlackboxAudio, BlackboxScreen } from './components/BlackboxPresentation';
 import { FinalScreen } from './components/FinalScreen';
 import { IntroScreen } from './components/IntroScreen';
@@ -32,9 +33,11 @@ function GameApp({ entrypoint }) {
     myName,
     myGroupId,
     packInfo,
+    personalQuestions,
     adminQuestion,
     currentGameMode,
     gameModeLoading,
+    adminAward,
     isConnected,
     hasJoined,
     isPending,
@@ -117,6 +120,8 @@ function GameApp({ entrypoint }) {
             currentGameMode={currentGameMode}
             gameModeLoading={gameModeLoading}
             onGameModeChange={changeCurrentGameMode}
+            awardMode={gameState?.award?.mode}
+            addNotification={addNotification}
           />
         </>
       );
@@ -127,6 +132,11 @@ function GameApp({ entrypoint }) {
         {userHeader}
         <div className="text-center">
           <h1 className="text-4xl font-bold mb-4 text-yellow-500">Ожидание начала игры</h1>
+          <p className="text-sm text-slate-500">
+            {gameState?.award?.mode === 'none'
+              ? 'После игры голосования не будет'
+              : 'После игры выберем лучшего игрока или вопрос'}
+          </p>
         </div>
       </div>
     );
@@ -187,7 +197,17 @@ function GameApp({ entrypoint }) {
           </div>
         ) : isGameOver ? (
           <div className="w-full flex justify-center mb-4">
-            <FinalScreen score={gameState?.score} />
+            <FinalScreen score={gameState?.score} award={gameState?.award}>
+              {isAdmin && gameState?.award?.status !== 'finalized' ? (
+                <div className="mt-4 w-full max-w-xl">
+                  <AwardVotingControls
+                    award={adminAward}
+                    socket={socket}
+                    addNotification={addNotification}
+                  />
+                </div>
+              ) : undefined}
+            </FinalScreen>
           </div>
         ) : showPlayerGameStage ? (
           <div className="grid w-full items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
@@ -254,6 +274,7 @@ function GameApp({ entrypoint }) {
           gameState={gameState}
           gameSettings={gameSettings}
           players={players}
+          personalQuestions={personalQuestions}
           discussionRemaining={discussionRemaining}
           onTenSeconds={markTenSecondsNotified}
           stopAllSounds={stopAllSounds}

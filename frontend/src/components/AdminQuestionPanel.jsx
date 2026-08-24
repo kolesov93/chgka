@@ -3,6 +3,7 @@ import { BLACKBOX_IMAGE_SOURCE } from '../blackbox';
 import { authorMediaCaption, authorMediaSource, isAuthorMedia } from '../authorMedia';
 import { inlineImagePreviews } from '../inlineMedia';
 import { requiresAnswerMediaConfirmation } from '../interactionGuards';
+import { visibleLeadInHtml } from '../questionPresentation';
 import { mediaUrl, socket } from '../socket';
 import {
   mediaSectionLabel,
@@ -316,6 +317,8 @@ export function AdminQuestionPanel({
 
   const highlightQuestion = phase === 'QUESTION_READING' || phase === 'DISCUSSION';
   const highlightAnswer = phase === 'TEAM_ANSWER' || phase === 'POST_ROUND';
+  const roundLeadInHtml = visibleLeadInHtml(adminQuestion.round_lead_in_html, phase);
+  const leadInHtml = visibleLeadInHtml(adminQuestion.lead_in_html, phase);
   const previewIsShared = mediaPreview?.media_id === sharedMedia?.media_id;
   const blackboxActive = Boolean(blackbox);
 
@@ -401,9 +404,21 @@ export function AdminQuestionPanel({
       )}
 
       <div className="flex flex-col gap-3">
+        {isBlitz && roundLeadInHtml && (
+          <QuestionSection title="Подводка к блицу" highlight accentClass="ring-cyan-500/50">
+            {renderHtml(roundLeadInHtml, 'round_lead_in')}
+          </QuestionSection>
+        )}
+
         {isBlitz && adminQuestion.intro_html && (
           <QuestionSection title="Вступление">
             {renderHtml(adminQuestion.intro_html, 'intro')}
+          </QuestionSection>
+        )}
+
+        {leadInHtml && (
+          <QuestionSection title="Подводка" highlight accentClass="ring-cyan-500/50">
+            {renderHtml(leadInHtml, 'lead_in')}
           </QuestionSection>
         )}
 

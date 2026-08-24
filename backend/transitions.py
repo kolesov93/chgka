@@ -6,8 +6,9 @@ phase checks and mutations atomic within the asyncio event loop.
 """
 
 from dataclasses import dataclass
-from typing import Mapping, Optional
+from typing import Iterable, Mapping, Optional
 
+from award_voting import lock_award_mode, mark_game_winner, register_tv_question
 from game_events import GameEvent, game_event
 from state import (
     AppState,
@@ -159,16 +160,29 @@ def _game_winner(state: AppState) -> Optional[str]:
     return None
 
 
-def transition_start_game(state: AppState) -> TransitionEffects:
+def transition_start_game(
+    state: AppState,
+    *,
+    award_participants: Iterable[Mapping[str, object]] = (),
+) -> TransitionEffects:
     _require_phase(state, PHASE_LOGIN)
 
+    lock_award_mode(state, award_participants)
     state["game"]["phase"] = PHASE_INTRO
     state["presentation"]["intro"] = {
         "slide_index": 0,
         "started_at_ms": None,
         "duration_ms": INTRO_DURATION_MS,
     }
-    return TransitionEffects(events=(game_event("game_started", "Интро началось"),))
+    return TransitionEffects(
+        events=(
+            game_event(
+                "game_started",
+                "Интро началось",
+                award_mode=state["game"]["award"]["mode"],
+            ),
+        )
+    )
 
 
 def transition_start_intro_music(
@@ -1313,6 +1327,7 @@ def transition_score(
     winner: str,
     correct_sound: str,
     incorrect_sound: str,
+    tv_award_candidate: Optional[Mapping[str, object]] = None,
 ) -> TransitionEffects:
     _require_phase(state, PHASE_TEAM_ANSWER)
     if _game_winner(state) is not None:
@@ -1335,6 +1350,15 @@ def transition_score(
         )
     kind = round_ctx.get("kind", "normal")
     resource_events: list[GameEvent] = []
+    round_context = _round_event_context(round_ctx)
+    if kind not in ("normal", "blitz", "superblitz"):
+        raise TransitionError("invalid_round", "Неизвестный тип активного раунда")
+    if kind in ("blitz", "superblitz"):
+        candidate_part_index = int(round_ctx.get("part_index", 0))
+        if not 0 <= candidate_part_index < BLITZ_PARTS:
+            raise TransitionError("invalid_round", "Некорректная часть блица")
+    if winner == "tv":
+        register_tv_question(state, tv_award_candidate)
 
     if kind in ("blitz", "superblitz"):
         part_index = int(round_ctx.get("part_index", 0))
@@ -1349,7 +1373,7 @@ def transition_score(
                     "Неверно. Очко Телезрителям!",
                     winner="tv",
                     score=dict(state["game"]["score"]),
-                    part_index=part_index,
+                    **round_context,
                 ),
                 game_event(
                     "phase_changed",
@@ -1378,7 +1402,7 @@ def transition_score(
                     "Все ответы верны. Очко Знатокам!",
                     winner="znatoki",
                     score=dict(state["game"]["score"]),
-                    part_index=part_index,
+                    **round_context,
                 ),
                 game_event(
                     "phase_changed",
@@ -1396,6 +1420,7 @@ def transition_score(
                     "Очко Знатокам!",
                     winner="znatoki",
                     score=dict(state["game"]["score"]),
+                    **round_context,
                 ),
                 game_event(
                     "phase_changed",
@@ -1412,6 +1437,7 @@ def transition_score(
                     "Очко Телезрителям!",
                     winner="tv",
                     score=dict(state["game"]["score"]),
+                    **round_context,
                 ),
                 game_event(
                     "phase_changed",
@@ -1527,6 +1553,7 @@ def transition_end_round(state: AppState, *, gong_sound: str) -> TransitionEffec
         winner_label = "Знатоков" if winner == "znatoki" else "Телезрителей"
         state["game"]["round"] = None
         state["game"]["phase"] = PHASE_GAME_OVER
+        mark_game_winner(state, winner)
         state["presentation"]["shared_media"] = None
         _clear_timer(state)
         state["wheel"]["target_angle"] = None
@@ -1628,10 +1655,35 @@ def transition_reset(state: AppState) -> TransitionEffects:
                 "Игра сброшена",
                 previous_phase=old_phase,
                 score=old_score,
+                target_phase=PHASE_PRE_ROUND,
+            ),
+        ),
+        clear_media_tokens=True,
+        clear_admin_question=True,
+        stop_sounds=True,
+    )
+
+
+def transition_end_meeting(state: AppState) -> TransitionEffects:
+    """End the physical meeting and invalidate every delayed runtime callback."""
+
+    old_phase = state["game"]["phase"]
+    if old_phase == PHASE_LOGIN:
+        raise TransitionError("meeting_not_started", "Встреча ещё не началась")
+    old_score = dict(state["game"]["score"])
+    reset_app_state(state, phase=PHASE_LOGIN)
+    return TransitionEffects(
+        events=(
+            game_event(
+                "meeting_ended",
+                "Встреча завершена ведущим",
+                previous_phase=old_phase,
+                score=old_score,
                 target_phase=PHASE_LOGIN,
             ),
         ),
         clear_media_tokens=True,
         clear_admin_question=True,
         stop_sounds=True,
+        spin_id=state["wheel"]["spin_id"],
     )

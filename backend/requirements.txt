@@ -3,3 +3,4 @@ uvicorn==0.52.1
 python-socketio==5.16.3
 Markdown==3.7
 nh3==0.3.6
+PyYAML==6.0.3

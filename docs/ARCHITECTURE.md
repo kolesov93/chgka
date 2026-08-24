@@ -16,6 +16,7 @@ React clients
 FastAPI + python-socketio (backend/main.py)
     |-- AppState in memory
     |-- synchronous game transitions (backend/transitions.py)
+    |-- synchronous post-game award voting (backend/award_voting.py)
     |-- synchronous admin recovery operations (backend/live_ops.py)
     |-- participant groups and session tokens in memory
     |-- question pack loaded from the filesystem
@@ -31,7 +32,7 @@ FastAPI + python-socketio (backend/main.py)
 - `frontend/src/hooks/useGameSession.js` owns session restore, shared server state, the current player-group identity, players, pack/admin data, notifications, logout, and non-audio socket listeners. It stamps server timer snapshots with their local receipt time; captain permissions still come only from the backend.
 - `frontend/src/hooks/useDiscussionTimer.js` owns the admin countdown and one-shot local ten-second notification; `useSocketSoundEvents.js` bridges sound events to `useGameSound.js`.
 - `frontend/src/hooks/useSoundFade.js` derives one reconnect-aware emergency fade multiplier from the server sound-control snapshot. Shared media, effects, and the wheel consume that multiplier; the wheel also retains its intrinsic end-of-spin fade.
-- `frontend/src/components/` contains the shared intro screen with host-only speech/navigation, the admin question/media panel with private inline image thumbnails and black-box controls, synchronized black-box audio/static player screen, the shared respondent and team-resource banners, captain strategy controls, grouped participant roster, the shared final screen, normal admin controls with the always-visible game-mode and director-sound blocks, the standalone admin-only `/admin/history` screen with its own teal page/login background, the separate danger-styled Live Ops recovery panel, shared-media renderer, header/notifications, table, login, waiting room, score, and log views.
+- `frontend/src/components/` contains the shared intro screen with host-only speech/navigation, the admin question/media panel with private inline image thumbnails and black-box controls, synchronized black-box audio/static player screen, the shared respondent and team-resource banners, captain strategy controls, grouped participant roster, the shared final/award presentation, the central host-only award ballot, the persistent collapsed personal-question panel immediately above recovery controls, normal admin controls with the director-sound block, the standalone admin-only `/admin/history` screen with its own teal page/login background, the separate danger-styled Live Ops recovery panel containing the in-game regular/debug correction control, shared-media renderer, header/notifications, table, login, waiting room, score, and log views.
 - Runtime UI does not use browser-native `confirm`, `alert`, or `prompt`. Ordinary actions emit immediately; early publication of answer-section media uses a token-bound inline confirmation in the admin media panel, while a kicked player receives the server explanation through the persistent login `sessionNotice`. The captain-request modal remains application-owned game UI.
 - `frontend/src/participants.js` owns pure participant-group counts and the approved physical-participant options used by the host selector.
 - `frontend/src/intro.js` owns the static `00`/`13` boundary, fallback author asset, host next-step labels, and reconnect-aware music countdown math. Author photos for slides 1–12 come from the backend origin.
@@ -40,7 +41,15 @@ FastAPI + python-socketio (backend/main.py)
 - `frontend/src/gameMinutes.js` owns reconnect-aware timer projection and pure visibility rules for early answer, earned minutes, credit and repayment controls. These rules are only presentation hints; every action is revalidated synchronously by the backend.
 - `frontend/src/appPaths.js` normalizes the Vite base and is the single source for entrypoints plus static image/sound URLs. `frontend/src/backendUrls.js` builds the corresponding media/intro and Socket.IO transport paths. Development still connects directly to root routes on `http://localhost:8000`; production uses the current origin under the configured base (`/` by default, `/chgka/` for the temporary public path).
 
-The frontend receives the shared game snapshot through `state_update`. Admin-only data uses separate events such as `players_update`, `pack_info`, and `admin_question`.
+The frontend receives the shared game snapshot through `state_update`. Admin-only data uses separate events such as `players_update`, `pack_info`, `admin_question`, and `admin_award_update`; the latter is the only live transport for individual award votes and tally.
+
+`admin_question` may carry `lead_in_html` for the exact normal question/blitz
+part and `round_lead_in_html` for a blitz/superblitz parent. Both remain outside
+the public snapshot and are rendered only during `QUESTION_READING`: the parent
+lead-in precedes the shared blitz introduction, and the part lead-in sits
+immediately before its question. Their Markdown, sanitization and local media
+references use the same parser and tokenized admin media flow as other question
+sections.
 
 `/play` renders the participant-group form and restores only `chgka_player_token`; one login can declare up to twelve fixed physical participants. `/admin` renders the live host application, while `/admin/history` renders only history. Under a non-root Vite base the same routes are prefixed, for example `/chgka/play`, without changing their role semantics. Both admin entrypoints use the host-password form and restore only `chgka_admin_token`. Their login screens are distinguished by `[ведущий]` / `[история игр]` subtitles and route-specific document titles; the player login keeps the unqualified product title and no subtitle. The other stored token is ignored rather than treated as a fallback. A history-only socket is authorized but is not inserted into the live host/player roster, does not create a journal session merely by logging in, and does not take over the live host record when restoring the same token. Logout and expiry stay on the current path. These paths are a UX boundary only: all privileged events still require backend role-plus-token authorization.
 
@@ -56,10 +65,11 @@ During ordinary player gameplay, desktop viewports use a two-column stage: the h
 - `backend/safe_html.py` owns the `nh3` allowlist used after Markdown conversion for question sections and intro speech.
 - `backend/state.py` defines the typed internal `AppState` and serializes it to the flat public payload expected by the frontend.
 - `backend/transitions.py` owns synchronous intro, black-box presentation, captain selection, early-answer/game-minute/credit strategy, respondent timing, phase, spin, scoring, blitz, round-end, and reset rules. It mutates `AppState` before network awaits and returns typed events plus transport effects such as sounds, media-token cleanup, and admin-question refresh.
+- `backend/award_voting.py` owns the synchronous post-game award mode, immutable candidate/voter snapshots, host-recorded votes, self-vote guard, tally, tie-break validation and final result. Vote state remains in memory; each accepted change and result is durably journaled.
 - `backend/live_ops.py` owns exceptional admin recovery rules: exact score/sector/team-resource edits, direct round opening, normalized phase forcing, stuck-spin cancellation, and timer repair. It uses the same transport effects without weakening normal transition guards; in particular it cannot add discussion to a credit-repayment round.
 - `backend/sound_control.py` owns the pure generation-based `normal`/`fading`/`stopped` lifecycle and synchronized fade progress math.
-- `backend/questions.py` parses and validates filesystem question packs, mandatory unique UUIDs, required author/optional city/direct author-photo/strict black-box metadata, section-aware opaque question-media references, and Markdown sections. `backend/assign_question_ids.py` performs the one-time migration of an otherwise valid old pack.
-- `backend/game_journal.py` owns the SQLite schema, game-session lifecycle, regular/debug classification, ordered structured events, and question-history queries. `respondent_selected` stores physical/group IDs plus the name snapshot and is joined to the exact opened question/part in session detail. It does not restore `AppState`.
+- `backend/questions.py` parses and validates filesystem question packs, mandatory unique UUIDs, required author/optional city/direct author-photo/strict black-box metadata, optional admin-only `Подводка` Markdown before each question, the optional plain-text personal-question bank, section-aware opaque question-media references, and Markdown sections. `backend/assign_question_ids.py` performs the one-time migration of an otherwise valid old pack.
+- `backend/game_journal.py` owns the SQLite schema, game-session lifecycle, regular/debug classification, ordered structured events, played-question history and personal-question history projection. `respondent_selected` stores physical/group IDs plus the name snapshot and is joined to the exact opened question/part in session detail. It does not restore `AppState`.
 - `backend/media.py` builds the media catalog for the exact current round/blitz part, creates and validates media-token context, and owns synchronous playback-state transitions.
 - `backend/validate_pack.py` exposes that same parser as the pre-start `python -m validate_pack` CLI; it does not define separate validation rules.
 
@@ -69,7 +79,7 @@ The backend is authoritative. Clients request actions; they do not calculate sco
 
 Internal state is split by responsibility:
 
-- `game`: phase, score, used questions, current round, and public team resources (captain, earned-minute bank, credit lifecycle);
+- `game`: phase, score, used questions, current round, public team resources (captain, earned-minute bank, credit lifecycle), and award mode/voting state;
 - `wheel`: sector and spin animation state;
 - `timer`: discussion deadline, original segment start, `base|earned|credit` type, and monotonic generation;
 - `presentation`: intro progress/timeline, shared media, and the synchronized black-box timeline/generation;
@@ -107,6 +117,17 @@ Credit repayment is scheduled before spin, automatically at `5:5`, and attached 
 
 The sixth point still enters `POST_ROUND`, preserving the host's answer/commentary review. The following end-round action enters `GAME_OVER` instead of `PRE_ROUND`, clears round/media/timer/wheel context, stops older effects, and then broadcasts the one-shot `final` sound. `GAME_OVER` is stable in the public snapshot, so reconnecting clients recover the final score/winner screen without replaying the sound. Normal game actions remain guarded by their expected phases; reset starts a new `PRE_ROUND` game with the same pack and connected players.
 
+The waiting-room award mode is either `best` (default) or `none` and locks at game start. The backend snapshots all then-admitted physical participants and retains later admissions even if their group subsequently disconnects, leaves, or is kicked. A viewers' point snapshots the exact normal question or losing blitz/superblitz part. After a normal `GAME_OVER`, host-started voting uses all eligible physical participants as candidates when experts won, or only point-winning question snapshots when viewers won. The public award projection exposes mode/status/candidates/final winner but never votes or tally. The host records one mutable vote per physical participant through the private award snapshot; self-votes are rejected, missing voters do not block completion, and a tied result requires the host to choose among exact tally leaders. The player keeps the central candidate/result presentation, while the host uses that same central game-over slot for the full private ballot instead of duplicating it in the side controls. Individual votes and finalization are structured SQLite events and display naturally in history, while backend restart recovery remains out of scope.
+
+`Завершить встречу` is the physical-meeting lifecycle boundary and is distinct
+from reset/new-game actions. From `INTRO` onward it atomically returns the
+authoritative state to `LOGIN`, advances delayed-callback generations, clears
+media, sound, roster, tokens, personal-question meeting marks and award runtime,
+then broadcasts `session_ended`. Every route removes its local token/private
+state and returns to its own login form. A meeting stopped before normal
+completion is journaled as `ended` with its actual score; ending an already
+completed `GAME_OVER` session does not replace its `completed` status.
+
 ## Live Ops recovery
 
 The admin has a separate collapsed recovery panel; it is not part of the normal game flow. New actions use explicit Socket.IO events rather than accepting arbitrary state patches:
@@ -133,7 +154,7 @@ Every later server sound command advances the generation synchronously before it
 
 ## Question packs
 
-A pack contains 13 required sector directories named `01` through `13`. Each sector and every blitz part requires an author; city and a direct sibling author photo are optional. Question media remain under local `media/`. An optional root `intro.md` contains Markdown speech shown only to the admin through `pack_info`; media in that file are unsupported.
+A pack contains 13 required sector directories named `01` through `13`. Each sector and every blitz part requires an author; city and a direct sibling author photo are optional. Question media remain under local `media/`. An optional root `intro.md` contains Markdown speech shown only to the admin through `pack_info`; media in that file are unsupported. An optional root `personal_questions.yaml` is a strict list of unique `{id, text}` objects; its plain text is sent only to the live host through a separate admin event.
 
 Every top-level question and every blitz/superblitz part has a unique canonical UUID in frontmatter. IDs remain stable when wording or media are corrected. The ordered ID set identifies the pack in journal sessions, while a `question_opened` event points at the exact normal question or blitz part. Re-sending `admin_question` after reconnect does not create an opening event.
 
@@ -176,9 +197,9 @@ Players receive no native playback controls. Browser autoplay restrictions are h
 
 ## Persistence and concurrency
 
-The complete game-session/event journal is durable SQLite data at `CHGKA_DB_PATH`. The first journaled lobby event creates a session, game start/opening marks it active, final score marks it completed, and reset closes it and starts a new session. On process startup, an older lobby/active session is marked interrupted. Each accepted event is inserted and committed before its Socket.IO broadcast. The live 50-line log is only a projection of these durable events.
+The complete game-session/event journal is durable SQLite data at `CHGKA_DB_PATH`. The first journaled lobby event creates a session, game start/opening marks it active, final score marks it completed, reset closes it and starts a new session, and a host-ended unfinished meeting is marked `ended`. On process startup, an older lobby/active session is marked interrupted. Each accepted event is inserted and committed before its Socket.IO broadcast. The live 50-line log is only a projection of these durable events.
 
-Sessions have one `regular|debug` mode. Development creates each new session as debug by default; production uses regular. The live `/admin` waiting room and game panel always show the current mode and let the host change it; mode updates are sent separately from the public game-state contract and reset immediately restores the configured default. `/admin/history` has no separate current-mode control, but the host can correct the classification of any listed session. Its session list has server-side `regular|debug|all` filtering and defaults to regular, so a large number of recent debug sessions cannot displace regular games before frontend filtering. Both modes retain their full logs, but only question openings from regular sessions contribute to the aggregated played-question history. Repeated openings remain in the event log while the summary deduplicates by `question_id` and retains an open count.
+Sessions have one `regular|debug` mode. Development creates each new session as debug by default; production uses regular. The `/admin` waiting room shows the current mode as a normal pre-game choice; after start, the same correction control moves inside the collapsed Live Ops panel. Mode updates are sent separately from the public game-state contract and reset immediately restores the configured default. `/admin/history` has no separate current-mode control, but the host can correct the classification of any listed session. Its session list has server-side `regular|debug|all` filtering and defaults to regular, so a large number of recent debug sessions cannot displace regular games before frontend filtering. Both modes retain their full logs, but only question openings from regular sessions contribute to the aggregated played-question history. Repeated openings remain in the event log while the summary deduplicates by `question_id` and retains an open count. Personal-question history likewise starts only from regular `asked` events. Every `unasked` event points at one exact asked session/sequence, so it can cancel the current meeting mark after reset-to-intro rotates the journal without erasing any older independent regular fact. From `INTRO` through `GAME_OVER`, the host has one normally collapsed personal-question panel immediately above Live Ops: a single participant balance/recipient selector sits above an independently scrollable question list, and mark/unmark actions are not coupled to wheel animation. The current physical meeting's recipient snapshots and per-participant balance are process-local, survive reset-to-intro, and are cleared only by the full meeting-end lifecycle; participant identities are not linked across meetings.
 
 All other mutable runtime data remains process-local. A backend restart still loses the current game state, players, connection/admin tokens, media tokens, volume, sound-control generation, and the live log projection. It does not resume an interrupted game from SQLite.
 

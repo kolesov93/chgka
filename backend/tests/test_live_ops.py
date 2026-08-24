@@ -336,6 +336,17 @@ def test_reset_to_intro_clears_progress_and_restarts_timeline():
                 "forced": False,
             },
         },
+        "award": {
+            "mode": "best",
+            "locked": False,
+            "status": "pending",
+            "game_winner": None,
+            "eligible_participants": [],
+            "tv_questions": [],
+            "candidates": [],
+            "votes": {},
+            "winner": None,
+        },
     }
     assert state["wheel"]["spin_id"] == 8
     assert state["wheel"]["is_spinning"] is False

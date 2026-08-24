@@ -1,8 +1,9 @@
 import { GameLog } from './GameLog';
 import { IntroHostControls } from './IntroHostControls';
 import { LiveOpsPanel } from './LiveOpsPanel';
-import { CurrentGameModeControl } from './CurrentGameModeControl';
+import { EndMeetingControl } from './EndMeetingControl';
 import { ParticipantRoster } from './ParticipantRoster';
+import { PersonalQuestionsPanel } from './PersonalQuestionsPanel';
 import { socket } from '../socket';
 import {
   approvedParticipantOptions,
@@ -22,6 +23,7 @@ export function AdminControls({
   gameState,
   gameSettings,
   players,
+  personalQuestions,
   discussionRemaining,
   onTenSeconds,
   stopAllSounds,
@@ -246,12 +248,6 @@ export function AdminControls({
             </button>
           </div>
         </div>
-
-        <CurrentGameModeControl
-          mode={currentGameMode}
-          loading={gameModeLoading}
-          onModeChange={onGameModeChange}
-        />
 
         {isIntro && <IntroHostControls intro={gameState?.intro} />}
 
@@ -487,8 +483,15 @@ export function AdminControls({
               </div>
             )}
             {isGameOver && (
-              <div className="rounded border border-yellow-800/60 bg-yellow-950/20 px-3 py-3 text-center text-xs font-bold uppercase tracking-widest text-yellow-300">
-                Игра завершена
+              <div className="flex flex-col gap-3">
+                <div className="rounded border border-yellow-800/60 bg-yellow-950/20 px-3 py-3 text-center text-xs font-bold uppercase tracking-widest text-yellow-300">
+                  Игра завершена
+                </div>
+                <EndMeetingControl
+                  phase={phase}
+                  addNotification={addNotification}
+                  prominent
+                />
               </div>
             )}
             </div>
@@ -550,10 +553,17 @@ export function AdminControls({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-slate-700">
+        <div className="flex flex-col gap-2 border-t border-slate-700 pt-2">
+          <PersonalQuestionsPanel
+            personalQuestions={personalQuestions}
+            addNotification={addNotification}
+          />
           <LiveOpsPanel
             gameState={gameState}
             addNotification={addNotification}
+            currentGameMode={currentGameMode}
+            gameModeLoading={gameModeLoading}
+            onGameModeChange={onGameModeChange}
           />
         </div>
 

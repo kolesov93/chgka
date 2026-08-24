@@ -241,6 +241,13 @@ def test_public_game_state_flattens_app_state_for_current_frontend():
             "has_next": False,
         },
         "blackbox": None,
+        "award": {
+            "mode": "best",
+            "locked": False,
+            "status": "pending",
+            "candidates": [],
+            "winner": None,
+        },
     }
     assert payload["score"] is not state["game"]["score"]
     assert payload["used_questions"] is not state["game"]["used_questions"]

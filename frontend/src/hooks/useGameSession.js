@@ -4,6 +4,7 @@ import { socket } from '../socket';
 import {
   ADMIN_TOKEN_KEY,
   PLAYER_TOKEN_KEY,
+  clearEndedMeetingSession,
   getAdminExpiryMs,
   getExpiredAdminSession,
   getKickedPlayerNotice,
@@ -20,6 +21,7 @@ export function useGameSession(entrypoint) {
   const [myName, setMyName] = useState('');
   const [myGroupId, setMyGroupId] = useState(null);
   const [packInfo, setPackInfo] = useState(null);
+  const [personalQuestions, setPersonalQuestions] = useState(null);
   const [adminQuestion, setAdminQuestion] = useState(null);
   const [isConnected, setIsConnected] = useState(socket.connected);
   const [hasJoined, setHasJoined] = useState(false);
@@ -29,6 +31,7 @@ export function useGameSession(entrypoint) {
   const [adminExpiresAtMs, setAdminExpiresAtMs] = useState(null);
   const [currentGameMode, setCurrentGameMode] = useState(null);
   const [gameModeLoading, setGameModeLoading] = useState(false);
+  const [adminAward, setAdminAward] = useState(null);
 
   const expireAdminSession = useCallback((data) => {
     const expired = getExpiredAdminSession(data);
@@ -38,11 +41,13 @@ export function useGameSession(entrypoint) {
     setHasJoined(expired.hasJoined);
     setIsPending(expired.isPending);
     setPackInfo(expired.packInfo);
+    setPersonalQuestions(null);
     setAdminQuestion(expired.adminQuestion);
     setSessionNotice(expired.notice);
     setAdminExpiresAtMs(null);
     setCurrentGameMode(null);
     setGameModeLoading(false);
+    setAdminAward(null);
   }, []);
 
   useEffect(() => {
@@ -79,6 +84,7 @@ export function useGameSession(entrypoint) {
     if (myRole !== 'admin' || entrypoint === ENTRYPOINT_ADMIN_HISTORY) {
       setCurrentGameMode(null);
       setGameModeLoading(false);
+      setAdminAward(null);
       return undefined;
     }
 
@@ -130,6 +136,7 @@ export function useGameSession(entrypoint) {
       setMyName('');
       setCurrentGameMode(null);
       setGameModeLoading(false);
+      setAdminAward(null);
     }
 
     function onStateUpdate(newState) {
@@ -156,6 +163,7 @@ export function useGameSession(entrypoint) {
           setAdminExpiresAtMs(null);
           setCurrentGameMode(null);
           setGameModeLoading(false);
+          setAdminAward(null);
         }
       }
     }
@@ -165,6 +173,10 @@ export function useGameSession(entrypoint) {
         setCurrentGameMode(data.mode);
         setGameModeLoading(false);
       }
+    }
+
+    function onAdminAwardUpdate(data) {
+      if (data) setAdminAward(data);
     }
 
     function onSettingsUpdate(newSettings) {
@@ -238,12 +250,36 @@ export function useGameSession(entrypoint) {
       socket.connect();
     }
 
+    function onSessionEnded(data) {
+      const ended = clearEndedMeetingSession(localStorage, data);
+      setGameState(null);
+      setMyRole(ended.role);
+      setMyName(ended.name);
+      setMyGroupId(ended.groupId);
+      setHasJoined(ended.hasJoined);
+      setIsPending(ended.isPending);
+      setPlayers(ended.players);
+      setPackInfo(ended.packInfo);
+      setPersonalQuestions(null);
+      setAdminQuestion(ended.adminQuestion);
+      setSessionNotice(ended.notice);
+      setAdminExpiresAtMs(null);
+      setCurrentGameMode(null);
+      setGameModeLoading(false);
+      setAdminAward(null);
+      setNotifications([]);
+    }
+
     function onPackInfo(data) {
       if (data?.pack) setPackInfo(data.pack);
     }
 
     function onAdminQuestion(data) {
       setAdminQuestion(data || null);
+    }
+
+    function onPersonalQuestionsUpdate(data) {
+      setPersonalQuestions(data || null);
     }
 
     socket.on('connect', onConnect);
@@ -259,10 +295,13 @@ export function useGameSession(entrypoint) {
     socket.on('join_success', onJoinSuccess);
     socket.on('join_pending', onJoinPending);
     socket.on('kicked', onKicked);
+    socket.on('session_ended', onSessionEnded);
     socket.on('admin_notification', addNotification);
     socket.on('pack_info', onPackInfo);
     socket.on('admin_question', onAdminQuestion);
+    socket.on('personal_questions_update', onPersonalQuestionsUpdate);
     socket.on('admin_game_mode_update', onAdminGameModeUpdate);
+    socket.on('admin_award_update', onAdminAwardUpdate);
 
     return () => {
       socket.off('connect', onConnect);
@@ -278,10 +317,13 @@ export function useGameSession(entrypoint) {
       socket.off('join_success', onJoinSuccess);
       socket.off('join_pending', onJoinPending);
       socket.off('kicked', onKicked);
+      socket.off('session_ended', onSessionEnded);
       socket.off('admin_notification', addNotification);
       socket.off('pack_info', onPackInfo);
       socket.off('admin_question', onAdminQuestion);
+      socket.off('personal_questions_update', onPersonalQuestionsUpdate);
       socket.off('admin_game_mode_update', onAdminGameModeUpdate);
+      socket.off('admin_award_update', onAdminAwardUpdate);
     };
   }, [addNotification, entrypoint, expireAdminSession]);
 
@@ -299,11 +341,13 @@ export function useGameSession(entrypoint) {
     setPlayers([]);
     setIsConnected(false);
     setPackInfo(null);
+    setPersonalQuestions(null);
     setAdminQuestion(null);
     setSessionNotice('');
     setAdminExpiresAtMs(null);
     setCurrentGameMode(null);
     setGameModeLoading(false);
+    setAdminAward(null);
 
     socket.connect();
   }, []);
@@ -316,9 +360,11 @@ export function useGameSession(entrypoint) {
     myName,
     myGroupId,
     packInfo,
+    personalQuestions,
     adminQuestion,
     currentGameMode,
     gameModeLoading,
+    adminAward,
     isConnected,
     hasJoined,
     isPending,

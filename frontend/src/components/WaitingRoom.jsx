@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CurrentGameModeControl } from './CurrentGameModeControl';
 import { ParticipantRoster } from './ParticipantRoster';
+import { AwardModeControl } from './AwardModeControl';
 import { participantCount, participantGroups } from '../participants';
 
 export function WaitingRoom({
@@ -10,6 +11,8 @@ export function WaitingRoom({
   currentGameMode,
   gameModeLoading,
   onGameModeChange,
+  awardMode,
+  addNotification,
 }) {
   const [isStarting, setIsStarting] = useState(false);
 
@@ -40,6 +43,14 @@ export function WaitingRoom({
             mode={currentGameMode}
             loading={gameModeLoading}
             onModeChange={onGameModeChange}
+          />
+        </div>
+
+        <div className="mb-8">
+          <AwardModeControl
+            mode={awardMode}
+            socket={socket}
+            addNotification={addNotification}
           />
         </div>
 

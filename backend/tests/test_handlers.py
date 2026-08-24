@@ -8,13 +8,20 @@ import pytest
 import main
 from auth import AdminTokenStore
 from game_events import game_event
-from game_journal import MODE_DEBUG, MODE_REGULAR, STATUS_COMPLETED, GameJournal
+from game_journal import (
+    MODE_DEBUG,
+    MODE_REGULAR,
+    STATUS_COMPLETED,
+    STATUS_ENDED,
+    GameJournal,
+)
 from questions import parse_question_pack
 from sound_control import begin_fade, create_sound_control_state
 from state import (
     PHASE_DISCUSSION,
     PHASE_GAME_OVER,
     PHASE_INTRO,
+    PHASE_LOGIN,
     PHASE_POST_ROUND,
     PHASE_PRE_ROUND,
     PHASE_QUESTION_READING,
@@ -184,6 +191,95 @@ def test_concurrent_score_handlers_award_only_one_point(monkeypatch):
 
     assert state["game"]["score"] == {"znatoki": 1, "tv": 0}
     assert any(event == "admin_notification" for event, _, _ in fake_sio.events)
+
+
+def test_award_vote_events_are_private_reconnect_safe_and_visible_in_history(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    state = create_initial_app_state(phase=PHASE_GAME_OVER)
+    state["game"]["award"].update(
+        {
+            "locked": True,
+            "game_winner": "znatoki",
+            "eligible_participants": [
+                {"participant_id": "p1", "group_id": "g1", "name": "Анна"},
+                {"participant_id": "p2", "group_id": "g2", "name": "Борис"},
+            ],
+        }
+    )
+    admin = _authorized_admin(monkeypatch, fake_sio)
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "players_list", [admin])
+
+    async def run():
+        started = await main.admin_start_award_voting("admin")
+        candidate_id = next(
+            candidate["candidate_id"]
+            for candidate in started["award"]["candidates"]
+            if candidate["participant_id"] == "p2"
+        )
+        voted = await main.admin_record_award_vote(
+            "admin",
+            {"voter_id": "p1", "candidate_id": candidate_id},
+        )
+        finished = await main.admin_finalize_award_voting("admin", {})
+        return voted, finished
+
+    voted, finished = asyncio.run(run())
+
+    assert voted["ok"] is True
+    assert finished["award"]["winner"]["title"] == "Борис"
+    state_payloads = [data for event, data, _kwargs in fake_sio.events if event == "state_update"]
+    assert all("votes" not in payload["award"] for payload in state_payloads)
+    admin_payloads = [data for event, data, _kwargs in fake_sio.events if event == "admin_award_update"]
+    assert admin_payloads[-1]["winner"]["title"] == "Борис"
+    assert admin_payloads[-2]["votes"] == {"p1": "participant:p2"}
+    assert not any("проголосовал" in entry for entry in state["logs"])
+
+    detail = main.game_journal.get_session(main.game_journal.list_sessions()[0]["id"])
+    event_types = [event["event_type"] for event in detail["events"]]
+    assert event_types == [
+        "award_voting_started",
+        "award_vote_recorded",
+        "award_voting_finalized",
+    ]
+    assert "Голос: Анна → «Борис»" == detail["events"][1]["display_message"]
+    assert "Итог голосования: «Борис»" == detail["events"][2]["display_message"]
+
+
+def test_same_roster_reset_preserves_award_mode_and_rebuilds_participant_pool(monkeypatch):
+    state = create_initial_app_state(phase=PHASE_GAME_OVER)
+    state["game"]["award"].update({"mode": "none", "locked": True})
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(
+        main,
+        "players_list",
+        [
+            {
+                "role": "player",
+                "group_id": "g1",
+                "pending": False,
+                "participants": [
+                    {"id": "p1", "name": "Анна"},
+                    {"id": "p2", "name": "Борис"},
+                ],
+            },
+            {
+                "role": "player",
+                "group_id": "g2",
+                "pending": True,
+                "participants": [{"id": "p3", "name": "Вера"}],
+            },
+        ],
+    )
+
+    main._reset_to_intro_with_award()
+
+    award = state["game"]["award"]
+    assert award["mode"] == "none"
+    assert award["locked"] is True
+    assert [item["participant_id"] for item in award["eligible_participants"]] == ["p1", "p2"]
+    assert award["status"] == "pending"
 
 
 def test_intro_handlers_broadcast_each_slide_once_and_stop_on_completion(monkeypatch):
@@ -372,6 +468,251 @@ def test_pack_info_includes_intro_speech_for_admin_only(monkeypatch):
     ]
 
 
+def test_personal_question_payload_is_emitted_to_admin_only(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    fake_sio.sessions = {"player": {"role": "player"}}
+    pack = parse_question_pack(SAMPLE_PACK)
+    monkeypatch.setattr(main, "sio", fake_sio)
+    _authorized_admin(monkeypatch, fake_sio)
+    monkeypatch.setattr(main, "loaded_pack", pack)
+    monkeypatch.setattr(main, "personal_question_meeting_marks", {})
+
+    async def run():
+        await main._emit_personal_questions_to_admins("player")
+        await main._emit_personal_questions_to_admins("admin")
+
+    asyncio.run(run())
+
+    events = [
+        (data, kwargs)
+        for event, data, kwargs in fake_sio.events
+        if event == "personal_questions_update"
+    ]
+    assert len(events) == 1
+    assert events[0][1] == {"to": "admin"}
+    assert [item["id"] for item in events[0][0]["questions"]] == [
+        "first-memory",
+        "dream-skill",
+        "perfect-evening",
+    ]
+
+
+def test_personal_question_mark_and_unmark_are_structured_and_balanced(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    pack = parse_question_pack(SAMPLE_PACK)
+    state = create_initial_app_state(phase=PHASE_PRE_ROUND)
+    group = {
+        "sid": "player",
+        "name": "Мария, Иван",
+        "role": "player",
+        "token": "player-token",
+        "group_id": "group-1",
+        "participants": [
+            {"id": "participant-1", "name": "Мария"},
+            {"id": "participant-2", "name": "Иван"},
+        ],
+        "online": True,
+        "pending": False,
+    }
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "loaded_pack", pack)
+    monkeypatch.setattr(main, "players_list", [group])
+    monkeypatch.setattr(main, "personal_question_meeting_marks", {})
+    main.game_journal.set_current_mode(MODE_REGULAR)
+
+    async def run():
+        marked = await main.admin_mark_personal_question(
+            "admin",
+            {"question_id": "first-memory", "participant_id": "participant-1"},
+        )
+        repeated = await main.admin_mark_personal_question(
+            "admin",
+            {"question_id": "first-memory", "participant_id": "participant-2"},
+        )
+        unmarked = await main.admin_unmark_personal_question(
+            "admin",
+            {"question_id": "first-memory"},
+        )
+        return marked, repeated, unmarked
+
+    marked, repeated, unmarked = asyncio.run(run())
+
+    assert marked["ok"] is True
+    marked_question = marked["personal_questions"]["questions"][0]
+    assert marked_question["asked"] is True
+    assert marked_question["can_unmark"] is True
+    assert marked_question["assignment"]["name"] == "Мария"
+    participants = {
+        item["participant_id"]: item
+        for item in marked["personal_questions"]["participants"]
+    }
+    assert participants["participant-1"]["asked_count"] == 1
+    assert participants["participant-2"]["asked_count"] == 0
+    assert repeated["error"] == "personal_question_already_marked"
+    assert unmarked["ok"] is True
+    assert unmarked["personal_questions"]["questions"][0]["asked"] is False
+    assert main.personal_question_meeting_marks == {}
+    assert main.game_journal.personal_question_history() == []
+
+    detail = main.game_journal.get_session(
+        main.game_journal.list_sessions()[0]["id"]
+    )
+    personal_events = [
+        event for event in detail["events"]
+        if event["event_type"].startswith("personal_question_")
+    ]
+    assert [event["event_type"] for event in personal_events] == [
+        "personal_question_asked",
+        "personal_question_unasked",
+    ]
+    assert personal_events[0]["payload"] == {
+        "group_id": "group-1",
+        "name": "Мария",
+        "participant_id": "participant-1",
+        "question_id": "first-memory",
+        "text": "Какое ваше самое раннее яркое воспоминание?",
+    }
+
+
+def test_personal_question_unmark_after_reset_cancels_exact_meeting_mark(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    pack = parse_question_pack(SAMPLE_PACK)
+    state = create_initial_app_state(phase=PHASE_PRE_ROUND)
+    group = {
+        "sid": "player",
+        "name": "Мария",
+        "role": "player",
+        "token": "player-token",
+        "group_id": "group-1",
+        "participants": [{"id": "participant-1", "name": "Мария"}],
+        "online": True,
+        "pending": False,
+    }
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "loaded_pack", pack)
+    monkeypatch.setattr(main, "players_list", [group])
+    monkeypatch.setattr(main, "personal_question_meeting_marks", {})
+    main.game_journal.set_current_mode(MODE_REGULAR)
+
+    async def run():
+        await main.admin_mark_personal_question(
+            "admin",
+            {"question_id": "first-memory", "participant_id": "participant-1"},
+        )
+        await main.admin_reset_to_intro("admin")
+        assert "first-memory" in main.personal_question_meeting_marks
+        return await main.admin_unmark_personal_question(
+            "admin",
+            {"question_id": "first-memory"},
+        )
+
+    unmarked = asyncio.run(run())
+
+    question = unmarked["personal_questions"]["questions"][0]
+    assert question["asked"] is False
+    assert question["historically_asked"] is False
+    assert question["can_unmark"] is False
+    assert question["assignment"] is None
+    assert main.personal_question_meeting_marks == {}
+    assert main.game_journal.personal_question_history() == []
+    sessions = main.game_journal.list_sessions()
+    events = [
+        (session["id"], event)
+        for session in sessions
+        for event in main.game_journal.get_session(session["id"])["events"]
+        if event["event_type"].startswith("personal_question_")
+    ]
+    asked_session_id, asked = next(
+        item for item in events if item[1]["event_type"] == "personal_question_asked"
+    )
+    unasked_session_id, unasked = next(
+        item for item in events if item[1]["event_type"] == "personal_question_unasked"
+    )
+    assert unasked["payload"]["asked_session_id"] != unasked_session_id
+    assert unasked["payload"]["asked_session_id"] == asked_session_id
+    assert (
+        unasked["payload"]["asked_sequence_number"]
+        == asked["sequence_number"]
+    )
+
+
+def test_debug_personal_question_disappears_when_meeting_state_is_cleared(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    pack = parse_question_pack(SAMPLE_PACK)
+    state = create_initial_app_state(phase=PHASE_PRE_ROUND)
+    group = {
+        "sid": "player",
+        "name": "Иван",
+        "role": "player",
+        "token": "player-token",
+        "group_id": "group-1",
+        "participants": [{"id": "participant-1", "name": "Иван"}],
+        "online": True,
+        "pending": False,
+    }
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "loaded_pack", pack)
+    monkeypatch.setattr(main, "players_list", [group])
+    monkeypatch.setattr(main, "personal_question_meeting_marks", {})
+
+    asyncio.run(
+        main.admin_mark_personal_question(
+            "admin",
+            {"question_id": "first-memory", "participant_id": "participant-1"},
+        )
+    )
+    assert main._personal_questions_payload()["questions"][0]["asked"] is True
+
+    main.clear_personal_question_meeting_state()
+
+    assert main.game_journal.personal_question_history() == []
+    assert main._personal_questions_payload()["questions"][0]["asked"] is False
+
+
+def test_personal_question_actions_require_active_meeting_and_approved_participant(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    pack = parse_question_pack(SAMPLE_PACK)
+    state = create_initial_app_state()
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "loaded_pack", pack)
+    monkeypatch.setattr(main, "players_list", [])
+    monkeypatch.setattr(main, "personal_question_meeting_marks", {})
+
+    monkeypatch.setattr(main, "require_admin", _deny_admin)
+    denied = asyncio.run(
+        main.admin_mark_personal_question(
+            "player",
+            {"question_id": "first-memory", "participant_id": "participant-1"},
+        )
+    )
+    assert denied == {"ok": False, "error": "not_admin"}
+
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    not_started = asyncio.run(
+        main.admin_mark_personal_question(
+            "admin",
+            {"question_id": "first-memory", "participant_id": "participant-1"},
+        )
+    )
+    assert not_started["error"] == "meeting_not_started"
+
+    state["game"]["phase"] = PHASE_PRE_ROUND
+    unavailable = asyncio.run(
+        main.admin_mark_personal_question(
+            "admin",
+            {"question_id": "first-memory", "participant_id": "participant-1"},
+        )
+    )
+    assert unavailable["error"] == "participant_unavailable"
+
+
 def test_startup_builds_public_intro_authors_from_pack(monkeypatch):
     state = create_initial_app_state()
     monkeypatch.setenv("QUESTIONS_PACK_PATH", str(SAMPLE_PACK))
@@ -486,6 +827,44 @@ def test_blackbox_start_natural_end_and_dedicated_stop_are_generation_guarded(mo
         event == "state_update" and data["blackbox"] is not None
         for event, data, _kwargs in fake_sio.events
     )
+
+
+def test_admin_question_payload_includes_normal_and_blitz_lead_ins(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    state = create_initial_app_state(phase=PHASE_QUESTION_READING)
+    state["game"]["round"] = {"kind": "normal", "sector": 1}
+    pack = parse_question_pack(SAMPLE_PACK)
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "loaded_pack", pack)
+    monkeypatch.setattr(main, "media_tokens", {})
+    monkeypatch.setattr(
+        main,
+        "players_list",
+        [_authorized_admin(monkeypatch, fake_sio)],
+    )
+
+    async def run_flow():
+        await main._emit_current_question_to_admins()
+        normal = next(
+            data
+            for event, data, _kwargs in reversed(fake_sio.events)
+            if event == "admin_question"
+        )
+        assert "Музыка иногда раскрывает" in normal["lead_in_html"]
+        assert "round_lead_in_html" not in normal
+
+        state["game"]["round"] = {"kind": "blitz", "sector": 4, "part_index": 0}
+        await main._emit_current_question_to_admins()
+        blitz = next(
+            data
+            for event, data, _kwargs in reversed(fake_sio.events)
+            if event == "admin_question"
+        )
+        assert "три короткие истории" in blitz["round_lead_in_html"]
+        assert "Начнём с литературы" in blitz["lead_in_html"]
+
+    asyncio.run(run_flow())
 
 
 def test_blackbox_rejects_unmarked_question_and_non_admin(monkeypatch):
@@ -676,6 +1055,24 @@ def test_pending_player_stays_pending_after_restore(monkeypatch):
         "Pending Player",
         "Second Player",
     ]
+
+
+def test_missing_player_token_is_explicitly_invalidated_on_restore(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "players_list", [])
+
+    asyncio.run(main.restore_session("reconnected", {"player_token": "stale-token"}))
+
+    assert fake_sio.sessions["reconnected"] == {"role": "player"}
+    assert any(
+        event == "session_ended"
+        and data == {
+            "message": "Сессия игрока недействительна. Введите участников заново."
+        }
+        and kwargs == {"to": "reconnected"}
+        for event, data, kwargs in fake_sio.events
+    )
 
 
 def test_participant_group_join_approval_roster_and_kick_are_atomic(monkeypatch):
@@ -2017,6 +2414,129 @@ def test_live_ops_reset_to_intro_stops_audio_and_waits_for_manual_music(monkeypa
         event == "admin_question" and data is None
         for event, data, _kwargs in fake_sio.events
     )
+
+
+def test_end_meeting_revokes_every_session_and_persists_unfinished_score(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    state = create_initial_app_state(
+        phase=PHASE_DISCUSSION,
+        question_types=["normal"] * 13,
+    )
+    state["game"]["score"] = {"znatoki": 3, "tv": 2}
+    state["game"]["award"]["mode"] = "none"
+    state["game"]["award"]["locked"] = True
+    state["game"]["round"] = {"kind": "normal", "sector": 2}
+    state["wheel"].update(
+        {"target_angle": 42.0, "playing_sector": 2, "is_spinning": True, "spin_id": 7}
+    )
+    state["timer"].update(
+        {
+            "discussion_deadline_ms": 90_000,
+            "segment": "base",
+            "started_at_ms": 30_000,
+            "generation": 4,
+        }
+    )
+    state["presentation"]["shared_media"] = {
+        "type": "audio",
+        "media_id": "media-token",
+        "media_ref": "question:audio",
+        "section": "question",
+        "name": "audio.mp3",
+        "playback_state": "playing",
+        "position_ms": 0,
+        "started_at_ms": 30_000,
+        "playback_generation": 2,
+        "has_next": False,
+    }
+    admin = _authorized_admin(monkeypatch, fake_sio)
+    player = {
+        "sid": "player",
+        "name": "Иван",
+        "role": "player",
+        "token": "player-token",
+        "group_id": "group-1",
+        "participants": [_respondent()],
+        "online": True,
+        "pending": False,
+    }
+    fake_sio.sessions.update(
+        {
+            "player": {"role": "player", "player_group_id": "group-1"},
+            "history": {
+                "role": "admin",
+                "admin_token": admin["token"],
+                "client_kind": main.HISTORY_CLIENT_KIND,
+            },
+        }
+    )
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "players_list", [admin, player])
+    monkeypatch.setattr(main, "media_tokens", {"media-token": {"expires_at": 999.0}})
+    monkeypatch.setattr(
+        main,
+        "personal_question_meeting_marks",
+        {
+            "first-memory": {
+                "participant_id": "participant-1",
+                "group_id": "group-1",
+                "name": "Иван",
+            }
+        },
+    )
+    main.game_journal.mark_started()
+
+    response = asyncio.run(main.admin_end_meeting("admin"))
+
+    assert response == {"ok": True}
+    assert state["game"]["phase"] == PHASE_LOGIN
+    assert state["wheel"]["is_spinning"] is False
+    assert state["timer"]["discussion_deadline_ms"] is None
+    assert state["presentation"]["shared_media"] is None
+    assert state["game"]["award"] == create_initial_app_state()["game"]["award"]
+    assert main.media_tokens == {}
+    assert main.personal_question_meeting_marks == {}
+    assert main.players_list == []
+    assert main.admin_tokens.validate(admin["token"]) is False
+    history = main.game_journal.list_sessions()
+    assert history[0]["status"] == STATUS_ENDED
+    assert history[0]["score"] == {"znatoki": 3, "tv": 2}
+    detail = main.game_journal.get_session(history[0]["id"])
+    assert detail["events"][-1]["event_type"] == "meeting_ended"
+    assert any(
+        event == "state_update" and data["phase"] == PHASE_LOGIN
+        for event, data, _kwargs in fake_sio.events
+    )
+    assert any(
+        event == "session_ended" and kwargs == {}
+        for event, _data, kwargs in fake_sio.events
+    )
+    assert any(event == "stop_sound" for event, _data, _kwargs in fake_sio.events)
+
+    repeated = asyncio.run(main.admin_end_meeting("admin"))
+    assert repeated == {"ok": False, "error": "not_admin"}
+    assert len(main.game_journal.list_sessions()) == 1
+
+
+def test_end_meeting_keeps_completed_history_status(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    state = create_initial_app_state(phase=PHASE_GAME_OVER)
+    state["game"]["score"] = {"znatoki": 6, "tv": 4}
+    admin = _authorized_admin(monkeypatch, fake_sio)
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "players_list", [admin])
+    monkeypatch.setattr(main, "media_tokens", {})
+    main.game_journal.mark_started()
+    main.game_journal.complete_current(state["game"]["score"])
+
+    response = asyncio.run(main.admin_end_meeting("admin"))
+
+    assert response == {"ok": True}
+    session = main.game_journal.list_sessions()[0]
+    assert session["status"] == STATUS_COMPLETED
+    assert session["score"] == {"znatoki": 6, "tv": 4}
 
 
 def test_live_ops_cancel_spin_prevents_sleeping_handler_completion(monkeypatch):
