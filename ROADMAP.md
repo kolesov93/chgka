@@ -69,6 +69,20 @@
    - Записать readiness/cache-hit timings в performance report и подтвердить
      эффект на weak-network профиле без полной загрузки будущих вопросов.
 
+44. **В работе:** production performance hardening
+   (`task/performance-hardening`, поверх `task/media-prefetch`)
+   - Перевести локальный benchmark с Vite Preview на production Docker/Nginx и
+     проверить фактическое text compression.
+   - Во время intro приоритетно готовить responsive table следующего экрана,
+     сохраняя мгновенный skip без ожидания.
+   - Измерить максимальную легальную игру и менять state/log delivery только
+     при подтверждённом росте payload или render cost.
+   - Отдельно измерить selected-round audio/video cache/Range reuse и задержку
+     запуска; не вводить Blob lifecycle без подтверждённого повторного transfer.
+   - Добавить в Pack Studio warning-only budget выбранных изображений и оценку
+     передачи на 1 Mbit/s; визуальное решение и original override сохраняются.
+   - Не разделять player/admin bundles: пользователь исключил это как оверкилл.
+
 ### P2: закрыть заявленные режимы
 
 13. Видеосвязь внутри сайта
