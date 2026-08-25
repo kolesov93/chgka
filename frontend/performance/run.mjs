@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import net from 'node:net';
@@ -16,6 +17,8 @@ const frontendDir = path.resolve(scriptDir, '..');
 const repoDir = path.resolve(frontendDir, '..');
 const backendDir = path.join(repoDir, 'backend');
 const samplePackDir = path.join(repoDir, 'fixtures', 'sample_questions');
+const backendDockerfile = path.join(backendDir, 'Dockerfile.production');
+const frontendDockerfile = path.join(frontendDir, 'Dockerfile.production');
 const viteBin = path.join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js');
 const benchmarkRandomSeed = 20260825;
 const backendRunner = [
@@ -59,22 +62,25 @@ const PROFILES = Object.freeze({
 });
 
 const activeChildren = new Set();
+const activeDockerServices = new Set();
 
 function usage() {
   return `Usage: npm run benchmark:performance -- [options]
 
 Options:
+  --runtime <name>       production or preview (default: production)
   --profile <name|all>  baseline, slow_cpu, weak_network, combined (default: all)
   --runs <number>       samples per profile, 1..20 (default: 3)
   --output <file>       result JSON path (default: performance-results/<timestamp>.json)
   --device-scale-factor browser DPR, 1..4 (default: 1)
   --headed              show Chromium windows
-  --skip-build          reuse the existing frontend/dist
+  --skip-build          reuse existing production images or frontend/dist
   --help                show this message`;
 }
 
 function parseArgs(argv) {
   const options = {
+    runtime: 'production',
     profile: 'all',
     runs: 3,
     output: null,
@@ -84,7 +90,8 @@ function parseArgs(argv) {
   };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
-    if (argument === '--profile') options.profile = argv[++index];
+    if (argument === '--runtime') options.runtime = argv[++index];
+    else if (argument === '--profile') options.profile = argv[++index];
     else if (argument === '--runs') options.runs = Number(argv[++index]);
     else if (argument === '--output') options.output = argv[++index];
     else if (argument === '--device-scale-factor') {
@@ -98,6 +105,9 @@ function parseArgs(argv) {
     } else {
       throw new Error(`Неизвестный аргумент: ${argument}\n\n${usage()}`);
     }
+  }
+  if (!['production', 'preview'].includes(options.runtime)) {
+    throw new Error('--runtime должен быть production или preview');
   }
   if (options.profile !== 'all' && !PROFILES[options.profile]) {
     throw new Error(`Неизвестный profile: ${options.profile}`);
@@ -195,7 +205,7 @@ async function waitForUrl(url, child, label) {
   throw new Error(`${label} не открыл ${url}: ${lastError}\n${child.benchmarkLogs}`);
 }
 
-async function startServices(python) {
+async function startPreviewServices(python) {
   const [backendPort, frontendPort] = await Promise.all([getFreePort(), getFreePort()]);
   const tempDir = await mkdtemp(path.join(os.tmpdir(), 'chgka-performance-'));
   const frontendOrigin = `http://127.0.0.1:${frontendPort}`;
@@ -233,7 +243,13 @@ async function startServices(python) {
       },
     );
     await waitForUrl(`${frontendOrigin}/play`, frontend, 'frontend');
-    return { backend, frontend, frontendOrigin, tempDir };
+    return {
+      runtime: 'preview',
+      backend,
+      frontend,
+      frontendOrigin,
+      tempDir,
+    };
   } catch (error) {
     await Promise.all([stopProcess(frontend), stopProcess(backend)]);
     await rm(tempDir, { recursive: true, force: true });
@@ -241,9 +257,156 @@ async function startServices(python) {
   }
 }
 
+function dockerChecked(args, options = {}) {
+  return checked('docker', args, { cwd: repoDir, ...options });
+}
+
+function productionImageNames(revision) {
+  const suffix = revision.slice(0, 12);
+  return {
+    backend: `chgka-benchmark-backend:${suffix}`,
+    frontend: `chgka-benchmark-frontend:${suffix}`,
+  };
+}
+
+function buildProductionImages(images) {
+  dockerChecked([
+    'build',
+    '--file', backendDockerfile,
+    '--tag', images.backend,
+    backendDir,
+  ]);
+  dockerChecked([
+    'build',
+    '--file', frontendDockerfile,
+    '--tag', images.frontend,
+    frontendDir,
+  ]);
+}
+
+function dockerLogs(container) {
+  const result = spawnSync('docker', ['logs', container], {
+    cwd: repoDir,
+    encoding: 'utf8',
+    stdio: 'pipe',
+  });
+  return [result.stdout, result.stderr, result.error?.message]
+    .filter(Boolean)
+    .join('\n')
+    .trim();
+}
+
+async function waitForDockerBackend(container) {
+  const deadline = Date.now() + 30_000;
+  let lastError = null;
+  while (Date.now() < deadline) {
+    try {
+      dockerChecked([
+        'exec', container, 'python', '-c',
+        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=2).read()",
+      ], { capture: true });
+      return;
+    } catch (error) {
+      lastError = error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw new Error(
+    `production backend не запустился: ${lastError}\n${dockerLogs(container)}`,
+  );
+}
+
+function removeDockerService(service) {
+  if (!service) return;
+  for (const container of [service.frontendContainer, service.backendContainer]) {
+    try {
+      dockerChecked(['rm', '--force', container], { capture: true });
+    } catch {
+      // Idempotent cleanup: a failed start may not have created every container.
+    }
+  }
+  try {
+    dockerChecked(['network', 'rm', service.network], { capture: true });
+  } catch {
+    // The network may already be gone after an interrupted run.
+  }
+  activeDockerServices.delete(service);
+}
+
+async function startProductionServices(images) {
+  const frontendPort = await getFreePort();
+  const runtimeRoot = path.join(repoDir, 'performance-results');
+  await mkdir(runtimeRoot, { recursive: true });
+  const tempDir = await mkdtemp(path.join(runtimeRoot, '.runtime-'));
+  const dataDir = path.join(tempDir, 'data');
+  await mkdir(dataDir);
+  const origin = `http://127.0.0.1:${frontendPort}`;
+  const frontendOrigin = `${origin}/chgka`;
+  const unique = `${process.pid}-${randomBytes(5).toString('hex')}`;
+  const service = {
+    runtime: 'production',
+    tempDir,
+    frontendOrigin,
+    network: `chgka-benchmark-${unique}`,
+    backendContainer: `chgka-benchmark-backend-${unique}`,
+    frontendContainer: `chgka-benchmark-frontend-${unique}`,
+  };
+  activeDockerServices.add(service);
+
+  try {
+    dockerChecked(['network', 'create', service.network], { capture: true });
+    dockerChecked([
+      'run', '--detach',
+      '--name', service.backendContainer,
+      '--network', service.network,
+      '--network-alias', 'backend',
+      '--read-only',
+      '--tmpfs', '/tmp:size=32m,mode=1777',
+      '--mount', `type=bind,src=${samplePackDir},dst=/questions,readonly`,
+      '--mount', `type=bind,src=${dataDir},dst=/data`,
+      '--env', 'CHGKA_ENV=development',
+      '--env', 'QUESTIONS_PACK_PATH=/questions',
+      '--env', 'ADMIN_PASSWORD=benchmark-admin',
+      '--env', `ALLOWED_ORIGINS=${origin}`,
+      '--env', 'CHGKA_DB_PATH=/data/game.sqlite3',
+      images.backend,
+    ], { capture: true });
+    await waitForDockerBackend(service.backendContainer);
+    dockerChecked([
+      'run', '--detach',
+      '--name', service.frontendContainer,
+      '--network', service.network,
+      '--read-only',
+      '--tmpfs', '/tmp:size=32m,mode=1777',
+      '--publish', `127.0.0.1:${frontendPort}:8080`,
+      images.frontend,
+    ], { capture: true });
+    await waitForUrl(`${origin}/healthz`, { exitCode: null }, 'production frontend');
+    await waitForUrl(`${frontendOrigin}/play`, { exitCode: null }, 'production frontend');
+    return service;
+  } catch (error) {
+    const logs = [
+      dockerLogs(service.backendContainer),
+      dockerLogs(service.frontendContainer),
+    ].filter(Boolean).join('\n');
+    removeDockerService(service);
+    await rm(tempDir, { recursive: true, force: true });
+    throw new Error(`${error.message}\n${logs}`);
+  }
+}
+
+async function startServices({ runtime, python, images }) {
+  if (runtime === 'production') return startProductionServices(images);
+  return startPreviewServices(python);
+}
+
 async function stopServices(services) {
   if (!services) return;
-  await Promise.all([stopProcess(services.frontend), stopProcess(services.backend)]);
+  if (services.runtime === 'production') {
+    removeDockerService(services);
+  } else {
+    await Promise.all([stopProcess(services.frontend), stopProcess(services.backend)]);
+  }
   await rm(services.tempDir, { recursive: true, force: true });
 }
 
@@ -312,6 +475,7 @@ function emptyNetworkCounters() {
     ws_sent_frames: 0,
     by_resource_type: {},
     by_url: {},
+    response_metadata: {},
   };
 }
 
@@ -355,6 +519,28 @@ function attachNetworkRecorder(cdp) {
         || Boolean(event.response.fromPrefetchCache)
         || Boolean(event.response.fromServiceWorker);
       request.status = event.response.status;
+      const resourcePath = normalizedResourcePath(request.url);
+      const headers = Object.fromEntries(
+        Object.entries(event.response.headers || {}).map(([name, value]) => [
+          name.toLowerCase(),
+          String(value),
+        ]),
+      );
+      counters.response_metadata[resourcePath] ||= {
+        protocols: [],
+        content_encodings: [],
+        cache_controls: [],
+        content_types: [],
+      };
+      const metadata = counters.response_metadata[resourcePath];
+      for (const [key, value] of [
+        ['protocols', event.response.protocol],
+        ['content_encodings', headers['content-encoding']],
+        ['cache_controls', headers['cache-control']],
+        ['content_types', headers['content-type']],
+      ]) {
+        if (value && !metadata[key].includes(value)) metadata[key].push(value);
+      }
     }
   });
   cdp.on('Network.dataReceived', (event) => {
@@ -394,7 +580,9 @@ function attachNetworkRecorder(cdp) {
 
 function subtractNetwork(after, before) {
   const difference = emptyNetworkCounters();
-  for (const key of Object.keys(difference).filter((key) => !['by_resource_type', 'by_url'].includes(key))) {
+  for (const key of Object.keys(difference).filter((key) => (
+    !['by_resource_type', 'by_url', 'response_metadata'].includes(key)
+  ))) {
     difference[key] = Math.max(0, (after[key] || 0) - (before[key] || 0));
   }
   return difference;
@@ -402,7 +590,9 @@ function subtractNetwork(after, before) {
 
 function addNetwork(left, right) {
   const combined = emptyNetworkCounters();
-  for (const key of Object.keys(combined).filter((key) => !['by_resource_type', 'by_url'].includes(key))) {
+  for (const key of Object.keys(combined).filter((key) => (
+    !['by_resource_type', 'by_url', 'response_metadata'].includes(key)
+  ))) {
     combined[key] = (left[key] || 0) + (right[key] || 0);
   }
   for (const source of [left.by_resource_type || {}, right.by_resource_type || {}]) {
@@ -417,6 +607,23 @@ function addNetwork(left, right) {
       combined.by_url[url] ||= { requests: 0, encoded_bytes: 0 };
       combined.by_url[url].requests += values.requests;
       combined.by_url[url].encoded_bytes += values.encoded_bytes;
+    }
+  }
+  for (const source of [left.response_metadata || {}, right.response_metadata || {}]) {
+    for (const [url, values] of Object.entries(source)) {
+      combined.response_metadata[url] ||= {
+        protocols: [],
+        content_encodings: [],
+        cache_controls: [],
+        content_types: [],
+      };
+      for (const key of Object.keys(combined.response_metadata[url])) {
+        for (const value of values[key] || []) {
+          if (!combined.response_metadata[url][key].includes(value)) {
+            combined.response_metadata[url][key].push(value);
+          }
+        }
+      }
     }
   }
   combined.largest_resources = Object.entries(combined.by_url)
@@ -725,17 +932,24 @@ function printSummary(profileName, summary) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const python = process.env.CHGKA_BENCHMARK_PYTHON || defaultPython;
-  try {
-    checked(python, ['-c', 'import fastapi, socketio, uvicorn'], { cwd: backendDir, capture: true });
-  } catch (error) {
-    throw new Error(
-      `Backend-зависимости недоступны через ${python}. Создайте корневую .venv `
-      + `и выполните python -m pip install -r backend/requirements-tools.txt.\n${error.message}`,
-    );
-  }
-  if (!options.skipBuild) checked(process.execPath, [viteBin, 'build'], { cwd: frontendDir });
-  if (!existsSync(path.join(frontendDir, 'dist', 'index.html'))) {
-    throw new Error('frontend/dist не найден; уберите --skip-build или выполните npm run build');
+  const revision = gitRevision();
+  const images = productionImageNames(revision);
+  if (options.runtime === 'preview') {
+    try {
+      checked(python, ['-c', 'import fastapi, socketio, uvicorn'], { cwd: backendDir, capture: true });
+    } catch (error) {
+      throw new Error(
+        `Backend-зависимости недоступны через ${python}. Создайте корневую .venv `
+        + `и выполните python -m pip install -r backend/requirements-tools.txt.\n${error.message}`,
+      );
+    }
+    if (!options.skipBuild) checked(process.execPath, [viteBin, 'build'], { cwd: frontendDir });
+    if (!existsSync(path.join(frontendDir, 'dist', 'index.html'))) {
+      throw new Error('frontend/dist не найден; уберите --skip-build или выполните npm run build');
+    }
+  } else {
+    dockerChecked(['version', '--format', '{{.Server.Version}}'], { capture: true });
+    if (!options.skipBuild) buildProductionImages(images);
   }
 
   let browser;
@@ -753,7 +967,7 @@ async function main() {
   const result = {
     schema_version: 1,
     created_at: new Date().toISOString(),
-    revision: gitRevision(),
+    revision,
     working_tree_dirty: gitWorkingTreeDirty(),
     environment: {
       platform: process.platform,
@@ -767,6 +981,7 @@ async function main() {
       samples_per_profile: options.runs,
       backend_random_seed: benchmarkRandomSeed,
       device_scale_factor: options.deviceScaleFactor,
+      runtime: options.runtime,
     },
     profiles: {},
   };
@@ -777,7 +992,11 @@ async function main() {
       const samples = [];
       console.log(`\n[${profileName}] ${options.runs} sample(s)`);
       for (let sampleIndex = 1; sampleIndex <= options.runs; sampleIndex += 1) {
-        const services = await startServices(python);
+        const services = await startServices({
+          runtime: options.runtime,
+          python,
+          images,
+        });
         try {
           const sample = await runScenario(
             browser,
@@ -813,11 +1032,13 @@ async function main() {
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     for (const child of activeChildren) child.kill('SIGTERM');
+    for (const service of [...activeDockerServices]) removeDockerService(service);
   });
 }
 
 main().catch(async (error) => {
   for (const child of [...activeChildren]) await stopProcess(child);
+  for (const service of [...activeDockerServices]) removeDockerService(service);
   console.error(`Performance benchmark failed: ${error.message}`);
   process.exitCode = 1;
 });
