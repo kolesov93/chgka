@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  beginIntroAuthorMediaPrefetch,
+  markIntroBoundaryReady,
   mediaPrefetchSnapshot,
+  queueAuthorMediaPrefetch,
   resetMediaPrefetch,
   startAuthorMediaPrefetch,
   startRoundMediaPrefetch,
@@ -44,6 +47,28 @@ test('author prefetch reads every body with bounded concurrency', async () => {
   assert.equal(snapshot.status, 'ready');
   assert.equal(snapshot.ready, 3);
   assert.equal(snapshot.ready_bytes, 60);
+});
+
+
+test('queued authors wait until the intro boundary image is ready', async () => {
+  resetMediaPrefetch();
+  beginIntroAuthorMediaPrefetch();
+  let requests = 0;
+  const fetchImpl = async () => {
+    requests += 1;
+    return response();
+  };
+
+  assert.equal(queueAuthorMediaPrefetch(
+    [{ asset_id: 'one', bytes: 10 }],
+    { fetchImpl },
+  ), null);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(requests, 0);
+
+  await markIntroBoundaryReady();
+  assert.equal(requests, 1);
+  assert.equal(mediaPrefetchSnapshot().author.status, 'ready');
 });
 
 

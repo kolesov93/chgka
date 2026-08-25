@@ -6,6 +6,8 @@ const DEFAULT_ROUND_CONCURRENCY = 3;
 const snapshots = { author: null, round: null };
 let authorRun = null;
 let roundRun = null;
+let queuedAuthorRequest = null;
+let introBoundaryReady = false;
 
 
 function nowMs() {
@@ -138,6 +140,34 @@ function abortRun(run) {
 
 export function stopAuthorMediaPrefetch() {
   abortRun(authorRun);
+  queuedAuthorRequest = null;
+  introBoundaryReady = false;
+}
+
+
+export function beginIntroAuthorMediaPrefetch() {
+  stopAuthorMediaPrefetch();
+}
+
+
+export function queueAuthorMediaPrefetch(descriptors, options = {}) {
+  queuedAuthorRequest = {
+    descriptors: Array.isArray(descriptors) ? descriptors : [],
+    options,
+  };
+  if (!introBoundaryReady) return null;
+  const queued = queuedAuthorRequest;
+  queuedAuthorRequest = null;
+  return startAuthorMediaPrefetch(queued.descriptors, queued.options);
+}
+
+
+export function markIntroBoundaryReady() {
+  introBoundaryReady = true;
+  if (queuedAuthorRequest === null) return null;
+  const queued = queuedAuthorRequest;
+  queuedAuthorRequest = null;
+  return startAuthorMediaPrefetch(queued.descriptors, queued.options);
 }
 
 
@@ -206,6 +236,8 @@ export function resetMediaPrefetch() {
   abortRun(roundRun);
   authorRun = null;
   roundRun = null;
+  queuedAuthorRequest = null;
+  introBoundaryReady = false;
   snapshots.author = null;
   snapshots.round = null;
 }

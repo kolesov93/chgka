@@ -6,6 +6,7 @@ import {
   introSlideSource,
 } from '../intro';
 import { authorPhotoAssetUrl } from '../socket';
+import { markIntroBoundaryReady } from '../mediaPrefetch';
 
 export function IntroScreen({ intro, isAdmin = false, introHtml = null }) {
   const [failedPhotoKeys, setFailedPhotoKeys] = useState([]);
@@ -32,6 +33,7 @@ export function IntroScreen({ intro, isAdmin = false, introHtml = null }) {
           <img
             src={slideSource}
             alt={introSlideLabel(slideIndex)}
+            onLoad={slideIndex === 0 ? markIntroBoundaryReady : undefined}
             className="mx-auto max-h-[72vh] w-full rounded-lg object-contain"
           />
         )}

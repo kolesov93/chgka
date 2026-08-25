@@ -13,8 +13,9 @@ import {
 } from '../session';
 import { responseMessage } from '../uiText';
 import {
+  beginIntroAuthorMediaPrefetch,
+  queueAuthorMediaPrefetch,
   resetMediaPrefetch,
-  startAuthorMediaPrefetch,
   startRoundMediaPrefetch,
   stopAuthorMediaPrefetch,
 } from '../mediaPrefetch';
@@ -57,6 +58,7 @@ export function useGameSession(entrypoint) {
   }, []);
 
   useEffect(() => {
+    let previousPhase = null;
     if (adminExpiresAtMs === null) return undefined;
 
     const delayMs = Math.max(0, adminExpiresAtMs - Date.now());
@@ -150,7 +152,12 @@ export function useGameSession(entrypoint) {
         setGameState(newState);
         return;
       }
-      if (newState.phase !== 'INTRO') stopAuthorMediaPrefetch();
+      if (newState.phase === 'INTRO' && previousPhase !== 'INTRO') {
+        beginIntroAuthorMediaPrefetch();
+      } else if (newState.phase !== 'INTRO') {
+        stopAuthorMediaPrefetch();
+      }
+      previousPhase = newState.phase;
       const intro = newState.intro
         ? { ...newState.intro, received_at_ms: Date.now() }
         : null;
@@ -287,7 +294,7 @@ export function useGameSession(entrypoint) {
     }
 
     function onAuthorMediaPrefetch(data) {
-      void startAuthorMediaPrefetch(data?.assets);
+      void queueAuthorMediaPrefetch(data?.assets);
     }
 
     function onRoundMediaPrefetch(data) {
