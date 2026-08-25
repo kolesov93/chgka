@@ -8,6 +8,7 @@ import {
   APP_BASE_PATH,
   appPath,
   normalizeBasePath,
+  versionedAppPath,
 } from './appPaths.js';
 
 
@@ -34,6 +35,19 @@ test('application paths work at root and below a prefix', () => {
 
 test('plain node tests retain the root default used by local development', () => {
   assert.equal(APP_BASE_PATH, '/');
+});
+
+
+test('versioned asset paths keep the base path and escape the fingerprint', () => {
+  assert.equal(
+    versionedAppPath('/images/table.webp', '/chgka/', 'release:one'),
+    '/chgka/images/table.webp?v=release%3Aone',
+  );
+  assert.equal(
+    versionedAppPath('/sounds/wheel.mp3?channel=left', '/', 'abc123'),
+    '/sounds/wheel.mp3?channel=left&v=abc123',
+  );
+  assert.equal(versionedAppPath('/images/table.webp', '/', ''), '/images/table.webp');
 });
 
 

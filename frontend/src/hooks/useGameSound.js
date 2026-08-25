@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { currentAppPath } from '../appPaths';
+import { createCachedAudioObjectUrl } from '../audioCache';
 
 const SOUNDS = {
   volchok: currentAppPath('sounds/volchok.mp3'),
@@ -19,7 +20,8 @@ const SOUNDS = {
 };
 
 export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier = 1.0) {
-  const volchokRef = useRef(new Audio(SOUNDS.volchok));
+  const volchokRef = useRef(new Audio());
+  const volchokObjectUrlRef = useRef(null);
   const fadeIntervalRef = useRef(null);
   const startFadeTimeoutRef = useRef(null);
   const fadeLevelRef = useRef(1.0); 
@@ -59,7 +61,37 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
   // useEffect(() => { ... }, [masterVolume]) - УДАЛЕНО
 
   useEffect(() => {
-    volchokRef.current.loop = true;
+    const audio = volchokRef.current;
+    let active = true;
+    audio.loop = true;
+    audio.preload = 'auto';
+
+    createCachedAudioObjectUrl(SOUNDS.volchok)
+      .then((objectUrl) => {
+        if (!active) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        volchokObjectUrlRef.current = objectUrl;
+        if (audio.paused) {
+          audio.src = objectUrl;
+          audio.load();
+        }
+      })
+      .catch((error) => {
+        console.warn('Wheel audio preload failed; direct playback remains available', error);
+      });
+
+    return () => {
+      active = false;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      if (volchokObjectUrlRef.current) {
+        URL.revokeObjectURL(volchokObjectUrlRef.current);
+        volchokObjectUrlRef.current = null;
+      }
+    };
   }, []);
 
   const clearTimers = () => {
@@ -113,6 +145,9 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
       fadeLevelRef.current = 1.0;
       applyVolume(audio, true);
       audio.currentTime = 0;
+      if (!audio.getAttribute('src')) {
+        audio.src = SOUNDS.volchok;
+      }
       audio.play().catch(e => console.log("Audio play failed:", e));
 
       const totalDuration = gameState.spin_duration || 0;
@@ -130,6 +165,11 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
     } else {
       clearTimers();
       audio.pause();
+      const objectUrl = volchokObjectUrlRef.current;
+      if (objectUrl && audio.src !== objectUrl) {
+        audio.src = objectUrl;
+        audio.load();
+      }
     }
     
     return () => clearTimers();

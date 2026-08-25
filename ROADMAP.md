@@ -28,6 +28,16 @@
    - Не вводить нестабильные абсолютные CI-пороги до нескольких замеров на
      реальном железе; дать сравнение двух отчётов для оценки изменений.
 
+40. **В работе:** versioned cache и lossless-доставка статических assets
+   (`task/static-asset-delivery`, поверх `task/performance-baseline` до его merge)
+   - Автоматически fingerprint-ить URL встроенных изображений и звуков по
+     содержимому production build, не требуя ручного release-параметра.
+   - Долго кэшировать только hashed Vite assets и versioned public assets;
+     HTML и URL без fingerprint должны оставаться revalidate/no-cache.
+   - Заменить две тяжёлые картинки стола на pixel-identical lossless WebP, не
+     трогая изображения из паков вопросов.
+   - Подтвердить эффект тем же benchmark и отдельной проверкой cache headers.
+
 ### P2: закрыть заявленные режимы
 
 13. Видеосвязь внутри сайта

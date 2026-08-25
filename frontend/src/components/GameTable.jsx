@@ -5,8 +5,8 @@ const SECTORS_COUNT = 13;
 const RADIUS = 42; 
 
 const IMAGES = {
-  table: currentAppPath('images/table.png'),
-  tableNo13: currentAppPath('images/table_all_arrows.png'),
+  table: currentAppPath('images/table.webp'),
+  tableNo13: currentAppPath('images/table_all_arrows.webp'),
   letter: currentAppPath('images/letter.png'),
   blitz: currentAppPath('images/blitz.png'),
   superblitz: currentAppPath('images/superblitz.png'),
