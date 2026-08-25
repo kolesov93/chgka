@@ -1,19 +1,18 @@
 # CHGKA Web Current State
 
-- Snapshot date: 2026-08-24
-- Latest completed milestone: `docs/tasks/0036-practical-release-integration.md`,
-  comprising tasks 0033–0035 and 0037.
-- Current branch: `task/pack-studio`.
-- Status: the first practical-release milestone, its UX/layout follow-ups and
-  question lead-ins are implemented, verified and merged into `main` as
-  `c6da221` after user acceptance. Task 0038 implements the separate local Pack
-  Studio and is ready for focused user smoke before merge.
+- Snapshot date: 2026-08-25
+- Latest completed task: `docs/tasks/0038-pack-studio.md`.
+- Current branch: `main` after the accepted Pack Studio merge `be97299`.
+- Status: the first practical-release milestone, its UX/layout follow-ups,
+  question lead-ins and the separate local Pack Studio are implemented,
+  verified, accepted and merged into `main`.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
 ## Repository checkpoint
 
-- Task 0038 adds the root `pack-studio` launcher and loopback-only graphical
+- Task 0038 implementation commit `fe87be3` and merge commit `be97299` add the
+  root `pack-studio` launcher and loopback-only graphical
   optimizer under `backend/pack_studio/`. Both source and output are explicit,
   non-overlapping paths; source is never mutated, foreign nonempty output is
   refused, and resumable decisions are bound to source-image SHA-256 without
@@ -27,7 +26,9 @@
   builds, sample validation, JS/launcher syntax and `git diff --check`. A real
   local browser pass covered discovery, filtering, comparison, decision,
   reload/resume and a complete validated build; the exact acceptance smoke is
-  in `docs/tasks/0038-pack-studio.md`.
+  in `docs/tasks/0038-pack-studio.md`; the user completed that smoke before the
+  merge. Local installation is documented through an ignored root `.venv`, not
+  through the system Python environment.
 
 - Tasks 0033–0035 implement full meeting termination, pack-backed personal
   questions and host-recorded post-game award voting. Source commits are
