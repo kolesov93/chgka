@@ -77,7 +77,7 @@ def test_start_game_enters_silent_intro_and_music_starts_once_on_command():
     assert state["presentation"]["intro"] == {
         "slide_index": 0,
         "started_at_ms": None,
-        "duration_ms": 87_757,
+        "duration_ms": 87_961,
     }
     assert effects.logs == ("Интро началось",)
     assert effects.sounds == ()

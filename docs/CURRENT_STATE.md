@@ -2,7 +2,8 @@
 
 - Snapshot date: 2026-08-25
 - Latest completed task: `docs/tasks/0038-pack-studio.md`.
-- Current branch: `task/performance-hardening`, stacked on
+- Current branch: `task/audio-compression`, stacked on `task/performance-hardening`,
+  which is stacked on
   `task/media-prefetch`, `task/optimize-sample-pack-media`, `task/responsive-table-assets`,
   `task/static-asset-delivery` and the still-unmerged `task/performance-baseline`
   from local `main` after Pack Studio closure.
@@ -18,11 +19,24 @@
   exact production images, enables text gzip, prioritizes the next-screen
   table, adds long-state/AV audits and gives Pack Studio a warning-only output
   budget. One combined 0039–0044 smoke is ready for user acceptance before the
-  stacked merges.
+  stacked merges. Task 0045 then applies the user's per-track A/B decisions to
+  the built-in audio while preserving the former MP3 files outside public
+  assets.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
 ## Repository checkpoint
+
+- Task 0045 preserves all 16 former public MP3 files under
+  `assets/audio-originals/` and serves only the reviewed encodings: MP3 96
+  Kbit/s for `sig1`–`sig3`, stereo Ogg Opus 64 Kbit/s VBR for the remaining 13
+  tracks. Public audio falls from `9 803 417` to `4 122 033` bytes (`−57.95%`).
+  A centralized tested path catalog prevents codec drift; intro and black-box
+  countdowns follow the new measured durations. All selected files decode
+  cleanly; 324 backend tests, 28 frontend test-files, both Vite builds, pack
+  validation and versioned MIME/cache checks pass. Exact Docker verification
+  remains in the user smoke because local Snap blocks Docker before Compose;
+  VPS was not used. Exact acceptance steps are in task 0045.
 
 - Task 0044 builds the exact production containers for every benchmark sample
   and records protocol, encoding, cache, Range and body-transfer facts. Text

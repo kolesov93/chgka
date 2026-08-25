@@ -1,23 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { currentAppPath } from '../appPaths';
 import { createCachedAudioObjectUrl } from '../audioCache';
-
-const SOUNDS = {
-  volchok: currentAppPath('sounds/volchok.mp3'),
-  gong1: currentAppPath('sounds/gong1.mp3'),
-  gong2: currentAppPath('sounds/gong2.mp3'),
-  gong3: currentAppPath('sounds/gong3.mp3'),
-  sig1: currentAppPath('sounds/sig1.mp3'),
-  sig2: currentAppPath('sounds/sig2.mp3'),
-  sig3: currentAppPath('sounds/sig3.mp3'),
-  intro: currentAppPath('sounds/meeting.mp3'),
-  yes1: currentAppPath('sounds/yes1.mp3'),
-  yes2: currentAppPath('sounds/yes2.mp3'),
-  no1: currentAppPath('sounds/no1.mp3'),
-  no2: currentAppPath('sounds/no2.mp3'),
-  sector13: currentAppPath('sounds/sector13.mp3'),
-  final: currentAppPath('sounds/final.mp3'),
-};
+import { BUILTIN_SOUND_SOURCES } from '../soundAssets';
 
 export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier = 1.0) {
   const volchokRef = useRef(new Audio());
@@ -66,7 +49,7 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
     audio.loop = true;
     audio.preload = 'auto';
 
-    createCachedAudioObjectUrl(SOUNDS.volchok)
+    createCachedAudioObjectUrl(BUILTIN_SOUND_SOURCES.volchok)
       .then((objectUrl) => {
         if (!active) {
           URL.revokeObjectURL(objectUrl);
@@ -146,7 +129,7 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
       applyVolume(audio, true);
       audio.currentTime = 0;
       if (!audio.getAttribute('src')) {
-        audio.src = SOUNDS.volchok;
+        audio.src = BUILTIN_SOUND_SOURCES.volchok;
       }
       audio.play().catch(e => console.log("Audio play failed:", e));
 
@@ -176,7 +159,7 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
   }, [gameState?.is_spinning, gameState?.spin_duration]);
 
   const playSound = (soundName) => {
-    const path = SOUNDS[soundName];
+    const path = BUILTIN_SOUND_SOURCES[soundName];
 
     if (path) {
       const audio = new Audio(path);

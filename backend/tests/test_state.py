@@ -132,7 +132,7 @@ def test_reset_app_state_clears_runtime_fields_and_preserves_pack_metadata():
     state["presentation"]["intro"] = {
         "slide_index": 7,
         "started_at_ms": 1_000,
-        "duration_ms": 87_757,
+        "duration_ms": 87_961,
     }
     state["presentation"]["shared_media"] = _shared_image()
     state["presentation"]["blackbox"] = {
@@ -299,7 +299,7 @@ def test_public_game_state_serializes_intro_timing_for_reconnect():
     state["presentation"]["intro"] = {
         "slide_index": 4,
         "started_at_ms": 10_000,
-        "duration_ms": 87_757,
+        "duration_ms": 87_961,
     }
 
     payload = public_game_state(state, now_ms=13_750)
@@ -307,7 +307,7 @@ def test_public_game_state_serializes_intro_timing_for_reconnect():
     assert payload["intro"] == {
         "slide_index": 4,
         "started_at_ms": 10_000,
-        "duration_ms": 87_757,
+        "duration_ms": 87_961,
         "server_now_ms": 13_750,
         "authors": [
             {

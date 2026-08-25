@@ -378,7 +378,7 @@ def test_intro_advance_requires_admin(monkeypatch):
     state["presentation"]["intro"] = {
         "slide_index": 0,
         "started_at_ms": 10_000,
-        "duration_ms": 87_757,
+        "duration_ms": 87_961,
     }
     monkeypatch.setattr(main, "sio", fake_sio)
     monkeypatch.setattr(main, "require_admin", _deny_admin)
@@ -455,7 +455,7 @@ def test_intro_author_photo_is_pack_backed_and_current_slide_only(tmp_path, monk
     state["presentation"]["intro"] = {
         "slide_index": 4,
         "started_at_ms": None,
-        "duration_ms": 87_757,
+        "duration_ms": 87_961,
     }
     monkeypatch.setattr(main, "loaded_pack", pack)
     monkeypatch.setattr(main, "app_state", state)
