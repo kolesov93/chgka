@@ -1,10 +1,12 @@
 import { authorPhotoAssetUrl, mediaUrl } from './mediaUrls.js';
+import { TABLE_IMAGES, TABLE_IMAGE_SIZES } from './tableAssets.js';
 
 
 const DEFAULT_AUTHOR_CONCURRENCY = 2;
 const DEFAULT_ROUND_CONCURRENCY = 3;
-const snapshots = { author: null, round: null };
+const snapshots = { author: null, table: null, round: null };
 let authorRun = null;
+let tableRun = null;
 let roundRun = null;
 let queuedAuthorRequest = null;
 let introBoundaryReady = false;
@@ -138,6 +140,79 @@ function abortRun(run) {
 }
 
 
+function queuedAuthorsAfterTable() {
+  if (!introBoundaryReady || queuedAuthorRequest === null) return null;
+  const queued = queuedAuthorRequest;
+  queuedAuthorRequest = null;
+  return startAuthorMediaPrefetch(queued.descriptors, queued.options);
+}
+
+
+export function startTableMediaPrefetch({
+  imageFactory = () => new Image(),
+  imageSet = TABLE_IMAGES.table,
+  sizes = TABLE_IMAGE_SIZES.fitViewport,
+} = {}) {
+  abortRun(tableRun);
+  const controller = new AbortController();
+  const key = `${imageSet.srcSet}|${sizes}`;
+  const startedAt = nowMs();
+  snapshots.table = {
+    kind: 'table',
+    key,
+    total: 1,
+    ready: 0,
+    failed: 0,
+    aborted: 0,
+    cache_hits: 0,
+    started_at_ms: startedAt,
+    completed_at_ms: null,
+    elapsed_ms: null,
+    status: 'loading',
+    selected_url: null,
+    natural_width: null,
+  };
+  publish('table');
+
+  const image = imageFactory();
+  const promise = new Promise((resolve) => {
+    const finish = (status) => {
+      const snapshot = snapshots.table;
+      if (!snapshot || snapshot.key !== key || snapshot.status !== 'loading') {
+        resolve();
+        return;
+      }
+      snapshot.status = status;
+      snapshot.ready = status === 'ready' ? 1 : 0;
+      snapshot.failed = status === 'partial' ? 1 : 0;
+      snapshot.aborted = status === 'aborted' ? 1 : 0;
+      snapshot.selected_url = image.currentSrc || image.src || null;
+      snapshot.natural_width = Number(image.naturalWidth) || null;
+      snapshot.cache_hits = snapshot.selected_url && resourceWasCached(snapshot.selected_url) ? 1 : 0;
+      snapshot.completed_at_ms = nowMs();
+      snapshot.elapsed_ms = snapshot.completed_at_ms - startedAt;
+      image.onload = null;
+      image.onerror = null;
+      publish('table');
+      resolve();
+    };
+    image.onload = () => finish('ready');
+    image.onerror = () => finish(controller.signal.aborted ? 'aborted' : 'partial');
+    controller.signal.addEventListener('abort', () => {
+      image.srcset = '';
+      image.src = '';
+      finish('aborted');
+    }, { once: true });
+    image.fetchPriority = 'high';
+    image.sizes = sizes;
+    image.srcset = imageSet.srcSet;
+    image.src = imageSet.src;
+  });
+  tableRun = { controller, promise, key };
+  return promise;
+}
+
+
 export function stopAuthorMediaPrefetch() {
   abortRun(authorRun);
   queuedAuthorRequest = null;
@@ -147,6 +222,7 @@ export function stopAuthorMediaPrefetch() {
 
 export function beginIntroAuthorMediaPrefetch() {
   stopAuthorMediaPrefetch();
+  abortRun(tableRun);
 }
 
 
@@ -155,19 +231,15 @@ export function queueAuthorMediaPrefetch(descriptors, options = {}) {
     descriptors: Array.isArray(descriptors) ? descriptors : [],
     options,
   };
-  if (!introBoundaryReady) return null;
-  const queued = queuedAuthorRequest;
-  queuedAuthorRequest = null;
-  return startAuthorMediaPrefetch(queued.descriptors, queued.options);
+  if (!introBoundaryReady || snapshots.table?.status === 'loading') return null;
+  return queuedAuthorsAfterTable();
 }
 
 
-export function markIntroBoundaryReady() {
+export function markIntroBoundaryReady(options = {}) {
   introBoundaryReady = true;
-  if (queuedAuthorRequest === null) return null;
-  const queued = queuedAuthorRequest;
-  queuedAuthorRequest = null;
-  return startAuthorMediaPrefetch(queued.descriptors, queued.options);
+  const promise = startTableMediaPrefetch(options);
+  return promise.finally(() => queuedAuthorsAfterTable());
 }
 
 
@@ -233,12 +305,15 @@ export function startRoundMediaPrefetch(
 
 export function resetMediaPrefetch() {
   abortRun(authorRun);
+  abortRun(tableRun);
   abortRun(roundRun);
   authorRun = null;
+  tableRun = null;
   roundRun = null;
   queuedAuthorRequest = null;
   introBoundaryReady = false;
   snapshots.author = null;
+  snapshots.table = null;
   snapshots.round = null;
 }
 
@@ -246,6 +321,7 @@ export function resetMediaPrefetch() {
 export function mediaPrefetchSnapshot() {
   return {
     author: cloneSnapshot(snapshots.author),
+    table: cloneSnapshot(snapshots.table),
     round: cloneSnapshot(snapshots.round),
   };
 }

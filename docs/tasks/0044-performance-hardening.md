@@ -104,7 +104,9 @@ runtime-изменения только там, где baseline подтверж
 
 - [ ] Benchmark использует production images/Nginx и записывает transport headers.
 - [ ] JS/CSS сжаты в production либо доказано, что изменение не требуется.
-- [ ] Intro table preload измерен для immediate/dwell и не блокирует flow.
+- [x] Intro table preload измерен для immediate/dwell и не блокирует flow:
+  immediate `8754 ms`, после `5000 ms` dwell — `4065 ms`; очередь авторов
+  не конкурирует с ещё загружающимся столом.
 - [ ] Worst-legal-game audit доказывает bounded payload/render либо приводит к фиксу.
 - [ ] Audio/video journeys доказывают reuse и измеряют Play → playing.
 - [ ] Pack Studio показывает warning-only selected-output budget.

@@ -9,6 +9,7 @@ import {
   resetMediaPrefetch,
   startAuthorMediaPrefetch,
   startRoundMediaPrefetch,
+  startTableMediaPrefetch,
 } from './mediaPrefetch.js';
 
 
@@ -17,6 +18,17 @@ function response(bytes = 4) {
     ok: true,
     status: 200,
     arrayBuffer: async () => new ArrayBuffer(bytes),
+  };
+}
+
+
+function responsiveImage({ fail = false } = {}) {
+  return {
+    currentSrc: '/images/table-800.webp',
+    naturalWidth: 800,
+    set src(_value) {
+      queueMicrotask(() => (fail ? this.onerror?.() : this.onload?.()));
+    },
   };
 }
 
@@ -50,7 +62,7 @@ test('author prefetch reads every body with bounded concurrency', async () => {
 });
 
 
-test('queued authors wait until the intro boundary image is ready', async () => {
+test('queued authors wait for the prioritized table after the intro boundary', async () => {
   resetMediaPrefetch();
   beginIntroAuthorMediaPrefetch();
   let requests = 0;
@@ -66,9 +78,38 @@ test('queued authors wait until the intro boundary image is ready', async () => 
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(requests, 0);
 
-  await markIntroBoundaryReady();
+  await markIntroBoundaryReady({ imageFactory: () => responsiveImage() });
   assert.equal(requests, 1);
+  assert.equal(mediaPrefetchSnapshot().table.status, 'ready');
+  assert.equal(mediaPrefetchSnapshot().table.selected_url, '/images/table-800.webp');
   assert.equal(mediaPrefetchSnapshot().author.status, 'ready');
+});
+
+
+test('table failure remains diagnostic and still releases the author queue', async () => {
+  resetMediaPrefetch();
+  beginIntroAuthorMediaPrefetch();
+  let authorRequests = 0;
+  queueAuthorMediaPrefetch(
+    [{ asset_id: 'one', bytes: 10 }],
+    { fetchImpl: async () => { authorRequests += 1; return response(); } },
+  );
+
+  await markIntroBoundaryReady({ imageFactory: () => responsiveImage({ fail: true }) });
+
+  assert.equal(mediaPrefetchSnapshot().table.status, 'partial');
+  assert.equal(authorRequests, 1);
+  assert.equal(mediaPrefetchSnapshot().author.status, 'ready');
+});
+
+
+test('responsive table prefetch records abort without rejecting', async () => {
+  resetMediaPrefetch();
+  const image = { naturalWidth: 0, currentSrc: '' };
+  const pending = startTableMediaPrefetch({ imageFactory: () => image });
+  resetMediaPrefetch();
+  await pending;
+  assert.equal(mediaPrefetchSnapshot().table, null);
 });
 
 

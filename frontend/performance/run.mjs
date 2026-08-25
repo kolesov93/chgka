@@ -73,6 +73,7 @@ Options:
   --runs <number>       samples per profile, 1..20 (default: 3)
   --output <file>       result JSON path (default: performance-results/<timestamp>.json)
   --device-scale-factor browser DPR, 1..4 (default: 1)
+  --intro-dwell-ms <n>  wait on ready intro slide 00 before skip, 0..60000
   --headed              show Chromium windows
   --skip-build          reuse existing production images or frontend/dist
   --help                show this message`;
@@ -87,6 +88,7 @@ function parseArgs(argv) {
     deviceScaleFactor: 1,
     headed: false,
     skipBuild: false,
+    introDwellMs: 0,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
@@ -99,6 +101,7 @@ function parseArgs(argv) {
     }
     else if (argument === '--headed') options.headed = true;
     else if (argument === '--skip-build') options.skipBuild = true;
+    else if (argument === '--intro-dwell-ms') options.introDwellMs = Number(argv[++index]);
     else if (argument === '--help') {
       console.log(usage());
       process.exit(0);
@@ -119,6 +122,11 @@ function parseArgs(argv) {
       || options.deviceScaleFactor < 1
       || options.deviceScaleFactor > 4) {
     throw new Error('--device-scale-factor должен быть числом от 1 до 4');
+  }
+  if (!Number.isInteger(options.introDwellMs)
+      || options.introDwellMs < 0
+      || options.introDwellMs > 60_000) {
+    throw new Error('--intro-dwell-ms должен быть целым числом от 0 до 60000');
   }
   return options;
 }
@@ -414,11 +422,11 @@ function pageProbe() {
   const state = {
     active: null,
     longTasks: [],
-    prefetch: { author: null, round: null },
+    prefetch: { author: null, table: null, round: null },
   };
   window.addEventListener('chgka:media-prefetch', (event) => {
     const detail = event.detail;
-    if (detail?.kind === 'author' || detail?.kind === 'round') {
+    if (detail?.kind === 'author' || detail?.kind === 'table' || detail?.kind === 'round') {
       state.prefetch[detail.kind] = structuredClone(detail);
     }
   });
@@ -751,7 +759,14 @@ async function resourceTiming(page) {
   });
 }
 
-async function runScenario(browser, services, profile, sampleIndex, deviceScaleFactor) {
+async function runScenario(
+  browser,
+  services,
+  profile,
+  sampleIndex,
+  deviceScaleFactor,
+  introDwellMs,
+) {
   const browserErrors = [];
   const contextOptions = {
     viewport: { width: 1440, height: 900 },
@@ -808,6 +823,12 @@ async function runScenario(browser, services, profile, sampleIndex, deviceScaleF
           waitForLoadedImage(player, 'Стартовый слайд'),
         ]);
       },
+    );
+    if (introDwellMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, introDwellMs));
+    }
+    const prefetchBeforeSkip = await player.evaluate(
+      () => window.__chgkaBenchmark.prefetchSnapshot(),
     );
 
     const tableReadyMs = await measure(
@@ -887,6 +908,11 @@ async function runScenario(browser, services, profile, sampleIndex, deviceScaleF
         reuse_ratio: round(cache.reuse_ratio, 4),
       },
       prefetch: {
+        table_status_before_skip: prefetchBeforeSkip?.table?.status ?? null,
+        table_ready_before_skip: prefetchBeforeSkip?.table?.ready ?? 0,
+        table_status: finalPrefetch?.table?.status ?? null,
+        table_elapsed_ms: round(finalPrefetch?.table?.elapsed_ms ?? null),
+        table_selected_url: finalPrefetch?.table?.selected_url ?? null,
         author_total: finalPrefetch?.author?.total ?? 0,
         author_ready: finalPrefetch?.author?.ready ?? 0,
         author_status: finalPrefetch?.author?.status ?? null,
@@ -982,6 +1008,7 @@ async function main() {
       backend_random_seed: benchmarkRandomSeed,
       device_scale_factor: options.deviceScaleFactor,
       runtime: options.runtime,
+      intro_dwell_ms: options.introDwellMs,
     },
     profiles: {},
   };
@@ -1004,6 +1031,7 @@ async function main() {
             settings,
             sampleIndex,
             options.deviceScaleFactor,
+            options.introDwellMs,
           );
           samples.push(sample);
           console.log(
