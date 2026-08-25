@@ -170,9 +170,12 @@ npm run benchmark:performance -- \
 ```
 
 Для быстрого запуска используйте `--profile baseline --runs 1`; `--headed`
-показывает браузеры. JSON содержит исходные samples, медианы, journey timings,
-HTTP/WebSocket bytes, крупнейшие ресурсы, cache reuse, long tasks и rAF-метрики
-волчка. Каталог `performance-results/` игнорируется Git.
+показывает браузеры. Опциональный `--device-scale-factor 2` позволяет отдельно
+проверить browser-native выбор responsive image на HiDPI, не смешивая такой
+прогон с обычным DPR 1 baseline. JSON содержит исходные samples, медианы,
+journey timings, HTTP/WebSocket bytes, крупнейшие ресурсы, cache reuse, long
+tasks, выбранные table-image candidates и rAF-метрики волчка. Каталог
+`performance-results/` игнорируется Git.
 
 Сравнивать нужно отчёты, снятые на одной машине и в одинаковых условиях:
 

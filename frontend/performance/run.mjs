@@ -67,6 +67,7 @@ Options:
   --profile <name|all>  baseline, slow_cpu, weak_network, combined (default: all)
   --runs <number>       samples per profile, 1..20 (default: 3)
   --output <file>       result JSON path (default: performance-results/<timestamp>.json)
+  --device-scale-factor browser DPR, 1..4 (default: 1)
   --headed              show Chromium windows
   --skip-build          reuse the existing frontend/dist
   --help                show this message`;
@@ -77,6 +78,7 @@ function parseArgs(argv) {
     profile: 'all',
     runs: 3,
     output: null,
+    deviceScaleFactor: 1,
     headed: false,
     skipBuild: false,
   };
@@ -85,6 +87,9 @@ function parseArgs(argv) {
     if (argument === '--profile') options.profile = argv[++index];
     else if (argument === '--runs') options.runs = Number(argv[++index]);
     else if (argument === '--output') options.output = argv[++index];
+    else if (argument === '--device-scale-factor') {
+      options.deviceScaleFactor = Number(argv[++index]);
+    }
     else if (argument === '--headed') options.headed = true;
     else if (argument === '--skip-build') options.skipBuild = true;
     else if (argument === '--help') {
@@ -99,6 +104,11 @@ function parseArgs(argv) {
   }
   if (!Number.isInteger(options.runs) || options.runs < 1 || options.runs > 20) {
     throw new Error('--runs должен быть целым числом от 1 до 20');
+  }
+  if (!Number.isFinite(options.deviceScaleFactor)
+      || options.deviceScaleFactor < 1
+      || options.deviceScaleFactor > 4) {
+    throw new Error('--device-scale-factor должен быть числом от 1 до 4');
   }
   return options;
 }
@@ -449,6 +459,37 @@ async function waitForTable(page) {
   await waitForVisibleImages(page);
 }
 
+async function tableImageDiagnostics(page) {
+  return page.getByAltText('Игровой стол').first().evaluate((image) => {
+    const rect = image.getBoundingClientRect();
+    const normalizeUrl = (rawUrl) => {
+      const parsed = new URL(rawUrl, window.location.href);
+      return `${parsed.pathname}${parsed.search}`;
+    };
+    const renderedWidth = Math.round(rect.width * 100) / 100;
+    const dpr = window.devicePixelRatio;
+    const requiredDevicePixels = Math.round(renderedWidth * dpr * 100) / 100;
+    const currentSrc = normalizeUrl(image.currentSrc);
+    const selectedCandidate = image.srcset
+      .split(',')
+      .map((value) => value.trim().split(/\s+/))
+      .find(([url]) => normalizeUrl(url) === currentSrc);
+    const selectedCandidateWidth = selectedCandidate?.[1]?.endsWith('w')
+      ? Number(selectedCandidate[1].slice(0, -1))
+      : null;
+    return {
+      current_src: currentSrc,
+      declared_src: normalizeUrl(image.src),
+      selected_candidate_width: selectedCandidateWidth,
+      density_corrected_natural_width: image.naturalWidth,
+      rendered_width: renderedWidth,
+      device_pixel_ratio: dpr,
+      required_device_pixels: requiredDevicePixels,
+      candidate_covers_slot: selectedCandidateWidth >= Math.min(2000, requiredDevicePixels),
+    };
+  });
+}
+
 async function resourceTiming(page) {
   return page.evaluate(() => {
     const entries = performance.getEntriesByType('resource');
@@ -486,10 +527,14 @@ async function resourceTiming(page) {
   });
 }
 
-async function runScenario(browser, services, profile, sampleIndex) {
+async function runScenario(browser, services, profile, sampleIndex, deviceScaleFactor) {
   const browserErrors = [];
-  const adminContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const playerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const contextOptions = {
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor,
+  };
+  const adminContext = await browser.newContext(contextOptions);
+  const playerContext = await browser.newContext(contextOptions);
   await playerContext.addInitScript(pageProbe);
   const admin = await adminContext.newPage();
   const player = await playerContext.newPage();
@@ -548,6 +593,10 @@ async function runScenario(browser, services, profile, sampleIndex) {
         waitForTable(player),
       ]),
     );
+    const [adminTableImage, playerTableImage] = await Promise.all([
+      tableImageDiagnostics(admin),
+      tableImageDiagnostics(player),
+    ]);
 
     await player.evaluate(() => window.__chgkaBenchmark.startSpin());
     const spinStartedAt = performance.now();
@@ -572,6 +621,7 @@ async function runScenario(browser, services, profile, sampleIndex) {
       () => waitForLoadedImage(player, 'Игровой стол'),
     );
     await waitForVisibleImages(player);
+    const reconnectedPlayerTableImage = await tableImageDiagnostics(player);
     const timingCache = await resourceTiming(player);
     const warmNetwork = subtractNetwork(playerNetwork.snapshot(), beforeReload);
     const reusedWarmRequests = warmNetwork.http_cached_requests + warmNetwork.http_revalidated_requests;
@@ -605,6 +655,11 @@ async function runScenario(browser, services, profile, sampleIndex) {
         reuse_ratio: round(cache.reuse_ratio, 4),
       },
       spin,
+      table_images: {
+        admin: adminTableImage,
+        player: playerTableImage,
+        reconnected_player: reconnectedPlayerTableImage,
+      },
       browser_errors: browserErrors,
     };
   } finally {
@@ -674,6 +729,7 @@ async function main() {
       headless: !options.headed,
       samples_per_profile: options.runs,
       backend_random_seed: benchmarkRandomSeed,
+      device_scale_factor: options.deviceScaleFactor,
     },
     profiles: {},
   };
@@ -686,7 +742,13 @@ async function main() {
       for (let sampleIndex = 1; sampleIndex <= options.runs; sampleIndex += 1) {
         const services = await startServices(python);
         try {
-          const sample = await runScenario(browser, services, settings, sampleIndex);
+          const sample = await runScenario(
+            browser,
+            services,
+            settings,
+            sampleIndex,
+            options.deviceScaleFactor,
+          );
           samples.push(sample);
           console.log(
             `  ${sampleIndex}/${options.runs}: ${sample.spin.fps} FPS, `

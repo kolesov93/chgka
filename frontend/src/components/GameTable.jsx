@@ -1,12 +1,11 @@
 import React from 'react';
 import { currentAppPath } from '../appPaths';
+import { TABLE_IMAGES, TABLE_IMAGE_SIZES } from '../tableAssets';
 
 const SECTORS_COUNT = 13;
 const RADIUS = 42; 
 
 const IMAGES = {
-  table: currentAppPath('images/table.webp'),
-  tableNo13: currentAppPath('images/table_all_arrows.webp'),
   letter: currentAppPath('images/letter.png'),
   blitz: currentAppPath('images/blitz.png'),
   superblitz: currentAppPath('images/superblitz.png'),
@@ -70,7 +69,7 @@ export function GameTable({
 
   // Картинка стола: меняем, если 13 сектор уже сыгран
   const is13Played = used_questions.includes(13);
-  const tableImage = is13Played ? IMAGES.tableNo13 : IMAGES.table;
+  const tableImage = is13Played ? TABLE_IMAGES.tableNo13 : TABLE_IMAGES.table;
 
   const renderEnvelopes = () => {
     const envelopes = [];
@@ -138,7 +137,11 @@ export function GameTable({
         : undefined}
     >
       <img 
-        src={tableImage} 
+        src={tableImage.src}
+        srcSet={tableImage.srcSet}
+        sizes={fitViewport ? TABLE_IMAGE_SIZES.fitViewport : TABLE_IMAGE_SIZES.default}
+        width="2000"
+        height="2000"
         alt="Игровой стол"
         className="w-full h-full object-contain"
       />
