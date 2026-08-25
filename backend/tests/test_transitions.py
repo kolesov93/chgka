@@ -77,7 +77,7 @@ def test_start_game_enters_silent_intro_and_music_starts_once_on_command():
     assert state["presentation"]["intro"] == {
         "slide_index": 0,
         "started_at_ms": None,
-        "duration_ms": 87_757,
+        "duration_ms": 87_961,
     }
     assert effects.logs == ("Интро началось",)
     assert effects.sounds == ()
@@ -221,6 +221,7 @@ def test_spin_skips_used_sectors_across_wrap_and_completes_normal_round():
         raw_angle=10.0,
         raw_sector=12,
         duration=5.0,
+        now_ms=1_000,
     )
 
     assert started.playing_sector == 1
@@ -228,12 +229,16 @@ def test_spin_skips_used_sectors_across_wrap_and_completes_normal_round():
     assert started.clear_media_tokens is True
     assert started.start_sound_output is True
     assert state["wheel"]["is_spinning"] is True
+    assert state["wheel"]["spin_started_at_ms"] == 1_000
+    assert state["wheel"]["spin_start_angle"] == pytest.approx(360 / 13)
 
     completed = transition_complete_spin(state, spin_id=started.spin_id)
 
     assert state["game"]["phase"] == PHASE_QUESTION_READING
     assert state["game"]["round"] == {"kind": "normal", "sector": 1}
     assert state["game"]["used_questions"] == [12, 13, 1]
+    assert state["wheel"]["spin_started_at_ms"] is None
+    assert state["wheel"]["spin_start_angle"] is None
     assert completed.refresh_admin_question is True
 
 
@@ -250,6 +255,7 @@ def test_spin_completion_uses_pack_type_for_blitz():
         raw_angle=20.0,
         raw_sector=4,
         duration=5.0,
+        now_ms=1_000,
     )
     transition_complete_spin(state, spin_id=started.spin_id)
 
@@ -258,6 +264,33 @@ def test_spin_completion_uses_pack_type_for_blitz():
         "sector": 4,
         "part_index": 0,
     }
+
+
+def test_next_spin_starts_from_previous_raw_arrow_angle():
+    state = create_initial_app_state(
+        phase=PHASE_PRE_ROUND,
+        question_types=["normal"] * 13,
+    )
+    first = transition_start_spin(
+        state,
+        raw_angle=210.0,
+        raw_sector=5,
+        duration=5.0,
+        now_ms=1_000,
+    )
+    transition_complete_spin(state, spin_id=first.spin_id)
+    state["game"]["phase"] = PHASE_PRE_ROUND
+    state["game"]["round"] = None
+
+    transition_start_spin(
+        state,
+        raw_angle=30.0,
+        raw_sector=2,
+        duration=5.0,
+        now_ms=10_000,
+    )
+
+    assert state["wheel"]["spin_start_angle"] == pytest.approx(120.0)
 
 
 def test_reset_invalidates_pending_spin_completion():
@@ -270,6 +303,7 @@ def test_reset_invalidates_pending_spin_completion():
         raw_angle=20.0,
         raw_sector=2,
         duration=5.0,
+        now_ms=1_000,
     )
 
     effects = transition_reset(state)
@@ -296,6 +330,7 @@ def test_end_meeting_resets_to_login_and_invalidates_all_async_generations():
         raw_angle=20.0,
         raw_sector=2,
         duration=5.0,
+        now_ms=1_000,
     )
     previous_timer_generation = state["timer"]["generation"]
     previous_blackbox_generation = state["presentation"]["blackbox_generation"]
@@ -337,6 +372,7 @@ def test_spin_rejects_when_all_sectors_are_used_without_mutation():
             raw_angle=20.0,
             raw_sector=2,
             duration=5.0,
+            now_ms=1_000,
         )
 
     assert exc_info.value.code == "no_questions"
@@ -531,6 +567,7 @@ def test_sixth_point_stays_in_post_round_until_explicit_final_action():
             raw_angle=20.0,
             raw_sector=2,
             duration=5.0,
+            now_ms=1_000,
         )
     assert exc_info.value.code == "bad_phase"
     assert state["game"]["score"]["znatoki"] == 6
@@ -546,6 +583,7 @@ def test_pre_round_score_guard_still_blocks_spin_at_six_points():
             raw_angle=20.0,
             raw_sector=2,
             duration=5.0,
+            now_ms=1_000,
         )
 
     assert exc_info.value.code == "game_finished"

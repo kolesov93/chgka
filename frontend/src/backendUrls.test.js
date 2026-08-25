@@ -5,6 +5,7 @@ import {
   backendHttpUrl,
   backendSocketPath,
 } from './backendUrls.js';
+import { authorPhotoAssetUrl, mediaUrl } from './mediaUrls.js';
 
 
 test('development backend keeps its separate localhost origin', () => {
@@ -38,4 +39,6 @@ test('production backend URLs share the configured application prefix', () => {
   );
   assert.equal(backendSocketPath({ basePath: '/' }), '/socket.io');
   assert.equal(backendSocketPath({ basePath: '/chgka/' }), '/chgka/socket.io');
+  assert.equal(mediaUrl('round token'), '/media/round%20token');
+  assert.equal(authorPhotoAssetUrl('content/hash'), '/author-assets/content%2Fhash');
 });

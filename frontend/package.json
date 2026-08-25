@@ -6,8 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test src/*.test.js",
-    "preview": "vite preview"
+    "test": "node --test src/*.test.js performance/*.test.mjs staticAssetVersion.test.js productionNginx.test.mjs",
+    "preview": "vite preview",
+    "benchmark:install": "playwright install chromium",
+    "benchmark:performance": "node performance/run.mjs",
+    "benchmark:compare": "node performance/compare.mjs"
   },
   "dependencies": {
     "react": "^18.2.0",
@@ -19,6 +22,7 @@
     "@types/react-dom": "^18.2.7",
     "@vitejs/plugin-react": "^6.0.5",
     "autoprefixer": "^10.4.16",
+    "playwright": "^1.62.1",
     "postcss": "^8.4.31",
     "tailwindcss": "^3.3.5",
     "vite": "^8.2.0"

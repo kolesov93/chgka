@@ -12,6 +12,13 @@ import {
   saveAdminToken,
 } from '../session';
 import { responseMessage } from '../uiText';
+import {
+  beginIntroAuthorMediaPrefetch,
+  queueAuthorMediaPrefetch,
+  resetMediaPrefetch,
+  startRoundMediaPrefetch,
+  stopAuthorMediaPrefetch,
+} from '../mediaPrefetch';
 
 export function useGameSession(entrypoint) {
   const [gameState, setGameState] = useState(null);
@@ -123,6 +130,8 @@ export function useGameSession(entrypoint) {
   }, [addNotification]);
 
   useEffect(() => {
+    let previousPhase = null;
+
     function onConnect() {
       setIsConnected(true);
 
@@ -140,20 +149,34 @@ export function useGameSession(entrypoint) {
     }
 
     function onStateUpdate(newState) {
+      globalThis.__chgkaBenchmark?.recordStateUpdate?.(newState);
       if (!newState) {
         setGameState(newState);
         return;
       }
+      const receivedAtMs = Date.now();
+      if (newState.phase === 'INTRO' && previousPhase !== 'INTRO') {
+        beginIntroAuthorMediaPrefetch();
+      } else if (newState.phase !== 'INTRO') {
+        stopAuthorMediaPrefetch();
+      }
+      previousPhase = newState.phase;
       const intro = newState.intro
-        ? { ...newState.intro, received_at_ms: Date.now() }
+        ? { ...newState.intro, received_at_ms: receivedAtMs }
         : null;
       const blackbox = newState.blackbox
-        ? { ...newState.blackbox, received_at_ms: Date.now() }
+        ? { ...newState.blackbox, received_at_ms: receivedAtMs }
         : null;
       const timer = newState.timer
-        ? { ...newState.timer, received_at_ms: Date.now() }
+        ? { ...newState.timer, received_at_ms: receivedAtMs }
         : null;
-      setGameState({ ...newState, intro, blackbox, timer });
+      setGameState({
+        ...newState,
+        intro,
+        blackbox,
+        timer,
+        spin_received_at_ms: receivedAtMs,
+      });
     }
 
     function onRoleUpdate(data) {
@@ -251,6 +274,7 @@ export function useGameSession(entrypoint) {
     }
 
     function onSessionEnded(data) {
+      resetMediaPrefetch();
       const ended = clearEndedMeetingSession(localStorage, data);
       setGameState(null);
       setMyRole(ended.role);
@@ -278,6 +302,14 @@ export function useGameSession(entrypoint) {
       setAdminQuestion(data || null);
     }
 
+    function onAuthorMediaPrefetch(data) {
+      void queueAuthorMediaPrefetch(data?.assets);
+    }
+
+    function onRoundMediaPrefetch(data) {
+      void startRoundMediaPrefetch(data?.spin_id, data?.assets);
+    }
+
     function onPersonalQuestionsUpdate(data) {
       setPersonalQuestions(data || null);
     }
@@ -299,6 +331,8 @@ export function useGameSession(entrypoint) {
     socket.on('admin_notification', addNotification);
     socket.on('pack_info', onPackInfo);
     socket.on('admin_question', onAdminQuestion);
+    socket.on('author_media_prefetch', onAuthorMediaPrefetch);
+    socket.on('round_media_prefetch', onRoundMediaPrefetch);
     socket.on('personal_questions_update', onPersonalQuestionsUpdate);
     socket.on('admin_game_mode_update', onAdminGameModeUpdate);
     socket.on('admin_award_update', onAdminAwardUpdate);
@@ -321,6 +355,8 @@ export function useGameSession(entrypoint) {
       socket.off('admin_notification', addNotification);
       socket.off('pack_info', onPackInfo);
       socket.off('admin_question', onAdminQuestion);
+      socket.off('author_media_prefetch', onAuthorMediaPrefetch);
+      socket.off('round_media_prefetch', onRoundMediaPrefetch);
       socket.off('personal_questions_update', onPersonalQuestionsUpdate);
       socket.off('admin_game_mode_update', onAdminGameModeUpdate);
       socket.off('admin_award_update', onAdminAwardUpdate);
@@ -328,6 +364,7 @@ export function useGameSession(entrypoint) {
   }, [addNotification, entrypoint, expireAdminSession]);
 
   const logout = useCallback(() => {
+    resetMediaPrefetch();
     socket.emit('leave_game');
     localStorage.removeItem(ADMIN_TOKEN_KEY);
     localStorage.removeItem(PLAYER_TOKEN_KEY);

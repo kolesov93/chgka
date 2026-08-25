@@ -40,6 +40,20 @@ FastAPI + python-socketio (backend/main.py)
 - `frontend/src/blackbox.js` owns the static image/music sources and converts the public black-box timeline into the existing synchronized playback shape.
 - `frontend/src/gameMinutes.js` owns reconnect-aware timer projection and pure visibility rules for early answer, earned minutes, credit and repayment controls. These rules are only presentation hints; every action is revalidated synchronously by the backend.
 - `frontend/src/appPaths.js` normalizes the Vite base and is the single source for entrypoints plus static image/sound URLs. `frontend/src/backendUrls.js` builds the corresponding media/intro and Socket.IO transport paths. Development still connects directly to root routes on `http://localhost:8000`; production uses the current origin under the configured base (`/` by default, `/chgka/` for the temporary public path).
+- `frontend/src/tableAssets.js` owns the two responsive table candidate sets and
+  slot-size hints. The browser, rather than resize listeners or client-device
+  heuristics, chooses the concrete width from `srcset`.
+- `frontend/performance/` is local tooling outside the production bundle. It
+  builds the production frontend, starts an isolated development-config backend
+  plus Vite preview on random loopback ports, then drives real admin/player
+  Socket.IO sessions through Playwright. CDP owns CPU/network emulation and
+  HTTP/WebSocket counters; an injected observer owns long-task and rAF spin
+  samples. Table diagnostics retain `currentSrc`, selected source pixels,
+  rendered CSS width and DPR; an optional `--device-scale-factor` validates
+  HiDPI selection separately from the comparable DPR 1 baseline. Reports live
+  under the ignored `performance-results/` directory and are compared
+  relatively on the same machine. `VITE_PREVIEW_BACKEND_ORIGIN` changes only
+  the preview proxy target used by this harness.
 
 The frontend receives the shared game snapshot through `state_update`. Admin-only data uses separate events such as `players_update`, `pack_info`, `admin_question`, and `admin_award_update`; the latter is the only live transport for individual award votes and tally.
 
@@ -88,7 +102,14 @@ Internal state is split by responsibility:
 
 `public_game_state()` flattens these sections into the existing `state_update` contract. This compatibility layer allows the backend internals to evolve without combining a state refactor with a frontend protocol migration.
 
-`wheel.spin_id` is internal and is not sent to clients. Reset increments it, so a sleeping async spin handler cannot apply an obsolete completion to the reset game.
+`wheel.spin_id` is the monotonic spin generation. Reset increments it, so a
+sleeping async spin handler cannot apply an obsolete completion to the reset
+game; the public projection also sends it so the browser can key one animation
+to one spin. An active spin additionally exposes its server start timestamp,
+serialization timestamp and explicit starting angle. The browser records local
+receipt time and seeks a Web Animations timeline to the elapsed point. The
+wheel loop seeks to the same point and resumes the intrinsic second-half fade
+at its current gain, so reconnect does not restart either arrow or audio.
 
 Current phases are:
 
@@ -99,7 +120,7 @@ LOGIN -> INTRO -> PRE_ROUND -> QUESTION_READING -> DISCUSSION
                                                                `-> GAME_OVER
 ```
 
-`start_game` enters `INTRO` on static slide `00` without autoplay. A separate guarded host action records the start timestamp and broadcasts the one-shot `meeting.mp3`; until then the timeline is explicitly not started. Slides 1–12 use pack-backed author cards: one top-level card for a normal question, or three part cards in one row for blitz/superblitz. Every card has its own optional city and pack photo or static fallback. Slide 13 is the existing special-sector graphic. The action after `13` stops intro sound and enters `PRE_ROUND`. A separate confirmed host-only skip action can make that same phase/sound transition from any current intro slide without synthesizing intermediate slide events; its expected-slide guard makes repeated or concurrent requests harmless, and it records `intro_skipped` instead of `intro_completed`. Music and ordinary slide actions remain independent. Reconnecting clients recover the current slide/authors/countdown snapshot, but the one-shot audio is deliberately not replayed or seeked after reconnect.
+`start_game` enters `INTRO` on static slide `00` without autoplay. A separate guarded host action records the start timestamp and broadcasts the one-shot `meeting.ogg`; until then the timeline is explicitly not started. Slides 1–12 use pack-backed author cards: one top-level card for a normal question, or three part cards in one row for blitz/superblitz. Every card has its own optional city and pack photo or static fallback. Slide 13 is the existing special-sector graphic. The action after `13` stops intro sound and enters `PRE_ROUND`. A separate confirmed host-only skip action can make that same phase/sound transition from any current intro slide without synthesizing intermediate slide events; its expected-slide guard makes repeated or concurrent requests harmless, and it records `intro_skipped` instead of `intro_completed`. Music and ordinary slide actions remain independent. Reconnecting clients recover the current slide/authors/countdown snapshot, but the one-shot audio is deliberately not replayed or seeked after reconnect.
 
 Blitz and superblitz use the later game phases plus `round.part_index` and the temporary `advance_next_part` flag. `round.respondent` is an immutable `{participant_id, group_id, name}` snapshot exposed in `state_update`: normal questions and each blitz part set it in `TEAM_ANSWER`, while superblitz sets it in `QUESTION_READING`, requires it before discussion, and retains it for all three parts. Scoring is rejected without the required snapshot. The snapshot survives browser reconnect and remains meaningful if the source group later disconnects or is kicked.
 
@@ -176,13 +197,60 @@ matches. Source `.git` metadata and an old Studio marker are deliberately not
 hashed or copied into deploy-output. Pillow is therefore a local/CI tools
 dependency, not a production backend dependency.
 
+Every Studio response also projects a warning-only budget for the bytes that
+are currently present in output: decided candidate/original bytes plus original
+bytes for pending images. The UI shows total image size, the largest selected
+asset and sequential transfer time at 1 Mbit/s. A selected file above 1 MiB or
+the selected image set above 10 MiB is highlighted but never changes review or
+build eligibility; visual correctness can still justify an original.
+
+The repository `fixtures/sample_questions` pack contains the user's reviewed
+Pack Studio recommendations as ordinary source images, not as a Studio output
+directory: its 12 author photos use the selected compact JPEGs, while its five
+already-small question images retain their original bytes. The Studio manifest
+is deliberately absent. Runtime parsing and serving do not compress or resize
+pack media, so another pack remains fully controlled by its authoring workflow.
+
+## Static frontend asset delivery
+
+Vite computes one deterministic SHA-256-derived fingerprint from every file
+under `frontend/public/images` and `frontend/public/sounds`. Runtime URLs built
+through `currentAppPath` include that fingerprint as `?v=`, so a changed
+built-in image or sound always has a new browser cache key without a manual
+release variable. Container Nginx gives only those versioned public URLs and
+Vite's content-hashed `/assets/` a one-year `immutable` policy; unversioned
+public URLs remain `no-cache`, and HTML is never made immutable. Vite Preview
+mirrors this policy for reproducible benchmark comparisons.
+
+Production Nginx gzip-compresses textual JS/CSS/JSON/XML/SVG responses while
+leaving images, audio and video byte-identical. The local performance harness
+builds and runs these exact production backend/frontend images, records
+protocol/encoding/cache headers and cleans its isolated containers, network
+and SQLite directory after every sample.
+
+The two 2000×2000 table PNGs are stored as pixel-identical lossless WebP. Each
+state additionally has lossless `800`, `1200` and `1600` px variants. The
+`2000w` file remains both normal `src` fallback and the highest-density
+candidate; `srcset`/`sizes` let the browser account for the rendered slot, DPR
+and zoom without downloading every variant. Width/height attributes preserve
+the square intrinsic ratio before the selected file loads.
+
+The wheel sound is the only built-in audio fetched eagerly, matching its
+previous early `Audio` construction: a normal cacheable fetch creates a
+page-local Blob URL, avoiding Chromium's repeated full media Range transfer on
+reload. If the spin beats preload, playback falls back to the versioned direct
+URL. Playback waits for metadata before applying the server-derived seek; a
+finite track duration is used to wrap the offset for looped playback. Other
+effects remain event-loaded. Question-pack media and temporary backend tokens
+use the separate prioritized flow below rather than this static cache layer.
+
 Markdown is converted to HTML on the backend and then sanitized through a strict allowlist. Safe formatting and links remain available; executable/embedded content, event/style attributes, unsafe URL schemes, and raw image elements are removed. Generated `span.media-placeholder[data-media-ref]` elements remain available to the managed admin media flow.
 
 ## Black-box presentation
 
 The pack is authoritative for whether the current normal question or blitz part offers black-box controls. `pack_info` contains separate top-level/part flags, while `admin_question.blackbox` contains the effective flag for the exact current reading context. Players never choose or infer this state.
 
-`admin_start_blackbox` is allowed only for an enabled question in `QUESTION_READING`. The synchronous transition removes shared media, advances a monotonic presentation generation, stores the start timestamp, restores normal shared sound output, and broadcasts the public reconnect-aware timeline. Every client plays the static `/sounds/yashik.mp3`; players see `/images/blackbox.png`, while the host retains the question card, dedicated Stop, and a countdown based on the measured static-track duration (31.488 seconds), server serialization time, and local receipt time. Discussion and new shared-media presentation are guarded until the black box ends.
+`admin_start_blackbox` is allowed only for an enabled question in `QUESTION_READING`. The synchronous transition removes shared media, advances a monotonic presentation generation, stores the start timestamp, restores normal shared sound output, and broadcasts the public reconnect-aware timeline. Every client plays the static `/sounds/yashik.ogg`; players see `/images/blackbox.png`, while the host retains the question card, dedicated Stop, and a countdown based on the measured static-track duration (31.563 seconds), server serialization time, and local receipt time. Discussion and new shared-media presentation are guarded until the black box ends.
 
 The authenticated host reports natural completion with the current generation. Dedicated Stop clears only the black-box presentation; global Silence clears it immediately, and Fade keeps the image/music active through the three-second curve and clears it only at completion. Stale completion/stop commands cannot affect a later start. Every ending returns players to the normal game table and never restores the shared media replaced at start. Live Ops/reset operations also clear and invalidate this state.
 
@@ -190,7 +258,17 @@ The authenticated host reports natural completion with the current generation. D
 
 The parser recognizes images, audio, and video. Each Markdown occurrence receives an opaque `media_ref`, source section, and order. A file referenced in both question and answer therefore has two different references. Question HTML contains only the opaque reference; paths and inferred types are not trusted from the browser.
 
-Author photos are deliberately separate from managed question media. The flat intro snapshot exposes only the current sector's ordered author cards with sector, slot, name, city, and `has_photo`; filesystem paths remain in `QuestionPack`. `GET /intro/author-photo/{sector}/{slot}` serves only a card of sectors 1–12 while that exact sector slide is current and disables caching. Normal questions have slot 1; blitz variants map slots 1–3 to their nested parts. Missing/failed photos independently use the static generated fallback. The special sector 13 never requests an author photo.
+Author photos are deliberately separate from managed question media. Every real pack photo is registered by SHA-256 at pack load; the flat intro snapshot exposes only the current sector's ordered author cards with sector, slot, name, city, `has_photo` and optional content ID, while filesystem paths remain in `QuestionPack`. `GET /author-assets/{sha256}` serves registered photos with a one-year immutable policy because every admitted client may already see them in intro. The legacy slide-bound `GET /intro/author-photo/{sector}/{slot}` remains a guarded fallback. Normal questions have slot 1; blitz variants map slots 1–3 to their nested parts. Missing/failed photos independently use the static generated fallback. The special sector 13 never requests an author photo.
+
+After the start slide is fully loaded, each active admitted browser first asks
+the browser to fetch the one responsive table candidate appropriate for its
+viewport/DPR. Only after that request settles does it consume the author-photo
+manifest with concurrency two. Neither queue gates intro controls; the author
+queue is aborted when the client leaves intro or selected-round media becomes
+urgent, while an in-flight table request may finish for the immediately next
+screen. A later table/intro/author presentation uses the same stable URL and
+ordinary HTTP cache; an abort, eviction or failed fetch simply falls back to
+normal image loading.
 
 Question-reading author cards reuse the managed presentation boundary without entering the ordinary attachment catalog. On every admin-only `admin_question` emitted in `QUESTION_READING`, the backend pre-resolves one special `presentation_kind: author` token for the exact normal question or current blitz/superblitz part. The token is bound to the round key, spin generation, question UUID, scope, author metadata, optional pack photo and expiry. It is absent outside reading, cannot be selected through `admin_resolve_media`, and is never reachable through `Следующее медиа`.
 
@@ -206,6 +284,17 @@ The managed image/audio/video flow is:
 6. Audio/video play/pause/stop actions mutate server-authoritative playback state. `state_update` includes the stored position, playback start timestamp, serialization time, and playback generation so current and reconnecting clients align their local media elements.
 7. If the current source section has another ordered attachment, an explicit host-only next action asks the backend to derive it from the current shared token. The replacement cannot cross round/part scope or source section, does not wrap, and puts playable media into stopped state.
 8. Natural completion is reported only by the synchronized admin element with the current media id and playback generation. The backend rejects stale completions, records stopped position zero, and keeps the media visible; it never automatically advances or hides it.
+
+When spin starts, the backend already knows `playing_sector` and emits opaque
+tokens only for media belonging to that exact top-level round/first blitz part.
+Those tokens carry the expected round key and current `spin_id`, are valid
+during that spin and after opening the same round, and are rejected after a
+different spin/context. Active admitted clients fetch them with concurrency
+three while the wheel runs. Admin inline resolution, selection and sharing
+reuse the same token URL; `/media/{token}` is private immutable for ten minutes,
+so browser cache can reuse accepted bytes. Prefetch failure never changes the
+existing on-demand render fallback, and future/unselected question content is
+not included in the manifest.
 
 Players receive no native playback controls. Browser autoplay restrictions are handled by a local permission button, which does not change server playback state. Stop and natural completion reset audio/video to the beginning while keeping it visible; hide removes it. Shared audio/video participates in the global server-synchronized sound fade; private preview does not. A shared token remains fetchable beyond the normal ten-minute private TTL only while it is the exact active item in the exact current round/part context; hide, replacement, and context transitions revoke that exception. Inline image thumbnails and the larger media block reuse one private token and never change player presentation without the explicit share action. Duration extraction, server-side end timers, and automatic playlists remain out of scope.
 

@@ -10,6 +10,11 @@ const elements = {
   progressText: document.querySelector("#progressText"),
   progressBar: document.querySelector("#progressBar"),
   assetCount: document.querySelector("#assetCount"),
+  budgetCard: document.querySelector("#budgetCard"),
+  budgetTotal: document.querySelector("#budgetTotal"),
+  budgetTransfer: document.querySelector("#budgetTransfer"),
+  budgetLargest: document.querySelector("#budgetLargest"),
+  budgetStatus: document.querySelector("#budgetStatus"),
   assetList: document.querySelector("#assetList"),
   assetKind: document.querySelector("#assetKind"),
   assetPath: document.querySelector("#assetPath"),
@@ -106,6 +111,32 @@ function renderHeader() {
   elements.progressText.textContent = `${project.reviewed} / ${project.total}`;
   elements.progressBar.style.width = `${project.total ? (project.reviewed / project.total) * 100 : 100}%`;
   elements.assetCount.textContent = project.total;
+}
+
+function formatTransferSeconds(seconds) {
+  if (seconds < 60) return `${seconds.toFixed(1)} с`;
+  const minutes = Math.floor(seconds / 60);
+  const remainder = Math.round(seconds % 60);
+  return `${minutes} мин ${remainder} с`;
+}
+
+function renderBudget() {
+  const budget = project.budget;
+  elements.budgetTotal.textContent = formatBytes(budget.total_bytes);
+  elements.budgetTransfer.textContent = `≈ ${formatTransferSeconds(budget.transfer_seconds_at_1_mbps)} при 1 Мбит/с`;
+  elements.budgetLargest.textContent = budget.largest_asset
+    ? `Максимум: ${budget.largest_asset.path} · ${formatBytes(budget.largest_asset.bytes)}`
+    : "В паке нет изображений";
+
+  const largeAssets = budget.warnings.find((warning) => warning.code === "large_assets");
+  const largePack = budget.warnings.some((warning) => warning.code === "large_pack");
+  const warnings = [];
+  if (largeAssets) warnings.push(`файлов тяжелее 1 МБ: ${largeAssets.count}`);
+  if (largePack) warnings.push("общий размер выше 10 МБ");
+  elements.budgetCard.classList.toggle("warning", warnings.length > 0);
+  elements.budgetStatus.textContent = warnings.length > 0
+    ? `Предупреждение: ${warnings.join("; ")}. Сборка не блокируется.`
+    : "Размеры в пределах стартового бюджета.";
 }
 
 function renderAssetList() {
@@ -378,6 +409,7 @@ function renderBuild() {
 
 function renderAll() {
   renderHeader();
+  renderBudget();
   renderAssetList();
   renderWorkspace();
   renderBuild();

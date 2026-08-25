@@ -1,9 +1,10 @@
 import { currentAppPath } from './appPaths.js';
+import { BUILTIN_SOUND_SOURCES } from './soundAssets.js';
 
 export const BLACKBOX_IMAGE_SOURCE = currentAppPath('images/blackbox.png');
-export const BLACKBOX_SOUND_SOURCE = currentAppPath('sounds/yashik.mp3');
-// ffprobe reports 31.488313 seconds for the committed static track.
-export const BLACKBOX_DURATION_MS = 31_488;
+export const BLACKBOX_SOUND_SOURCE = BUILTIN_SOUND_SOURCES.blackbox;
+// ffprobe reports 31.562438 seconds for the committed static track.
+export const BLACKBOX_DURATION_MS = 31_563;
 
 
 export function blackboxPlayback(blackbox) {

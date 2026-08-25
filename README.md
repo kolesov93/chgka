@@ -115,6 +115,10 @@ output создаётся отдельно и обновляется атома�
 100/200/400% и полноэкранный просмотр. Для каждого файла нужно явно оставить
 оригинал либо выбрать один из кандидатов. Решение связано с SHA-256 исходника:
 если файл изменился, при следующем запуске он снова станет непроверенным.
+Карточка «Текущий output» пересчитывает выбранный общий размер, оценку
+последовательной передачи при 1 Мбит/с и самый тяжёлый файл. Файл тяжелее
+1 МБ или сумма изображений выше 10 МБ дают заметное предупреждение, но не
+блокируют осознанный выбор оригинала и сборку.
 
 Пустой output допустим. Непустой каталог принимается только при наличии marker,
 созданного Pack Studio для этого же source; чужие файлы утилита не
@@ -138,6 +142,59 @@ npm run dev
 npm test
 npm run build
 ```
+
+### Локальный performance benchmark
+
+Benchmark собирает production frontend, сам поднимает временные backend и Vite
+preview на случайных loopback-портах и проводит независимых ведущего и игрока
+через `login → start → skip intro → spin → reconnect`. VPS и рабочая SQLite не
+используются.
+
+Backend-зависимости берутся из корневой `.venv`. После `npm ci` один раз
+установите Chromium Playwright:
+
+```bash
+cd ..
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements-tools.txt
+cd frontend
+npm ci
+npm run benchmark:install
+```
+
+Полный baseline выполняет по три samples без ограничений, с CPU slowdown ×4,
+с сетью 1 Мбит/с / RTT 180 ms и с обоими ограничениями одновременно:
+
+```bash
+npm run benchmark:performance -- \
+  --profile all \
+  --runs 3 \
+  --output ../performance-results/baseline.json
+```
+
+Для быстрого запуска используйте `--profile baseline --runs 1`; `--headed`
+показывает браузеры. Опциональный `--device-scale-factor 2` позволяет отдельно
+проверить browser-native выбор responsive image на HiDPI, не смешивая такой
+прогон с обычным DPR 1 baseline. JSON содержит исходные samples, медианы,
+journey timings, HTTP/WebSocket bytes, крупнейшие ресурсы, cache reuse, long
+tasks, выбранные table-image candidates и rAF-метрики волчка. Каталог
+`performance-results/` игнорируется Git.
+
+Сравнивать нужно отчёты, снятые на одной машине и в одинаковых условиях:
+
+```bash
+npm run benchmark:compare -- \
+  ../performance-results/before.json \
+  ../performance-results/after.json
+```
+
+Отчёт использует production bundle, но Vite preview вместо production Nginx.
+Preview зеркалит production cache policy для hashed `/assets/` и versioned
+`/images/`/`/sounds/`, поэтому cache/bytes подходят для относительного
+сравнения кода; маршрутизация и сам Nginx отдельно проверяются production
+image. CPU/network emulation не моделирует packet loss и не заменяет финальную
+проверку на реальном слабом устройстве.
 
 После запуска:
 

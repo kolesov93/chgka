@@ -362,6 +362,7 @@ def test_captain_repayment_request_needs_host_decision_before_the_next_spin():
             raw_angle=10.0,
             raw_sector=3,
             duration=1.0,
+            now_ms=1_000,
         )
     assert error.value.code == "strategy_request_pending"
 

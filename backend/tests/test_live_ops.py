@@ -355,7 +355,7 @@ def test_reset_to_intro_clears_progress_and_restarts_timeline():
         "intro": {
             "slide_index": 0,
             "started_at_ms": None,
-            "duration_ms": 87_757,
+            "duration_ms": 87_961,
         },
         "shared_media": None,
         "blackbox": None,
@@ -377,6 +377,7 @@ def test_cancel_spin_invalidates_sleeping_completion_and_preserves_progress():
         raw_angle=20.0,
         raw_sector=4,
         duration=5.0,
+        now_ms=1_000,
     )
 
     effects = live_ops_cancel_spin(state)

@@ -42,14 +42,14 @@ test('author caption adds optional city in parentheses', () => {
 test('intro countdown combines server progress and time since receipt', () => {
   const intro = {
     started_at_ms: 1_000,
-    duration_ms: 87_757,
+    duration_ms: 87_961,
     server_now_ms: 11_000,
     received_at_ms: 100_000,
   };
 
-  assert.equal(introRemainingMs(intro, 100_000), 77_757);
-  assert.equal(introRemainingMs(intro, 102_500), 75_257);
-  assert.equal(formatIntroRemaining(75_257), '1:16');
+  assert.equal(introRemainingMs(intro, 100_000), 77_961);
+  assert.equal(introRemainingMs(intro, 102_500), 75_461);
+  assert.equal(formatIntroRemaining(75_461), '1:16');
   assert.equal(introRemainingMs(intro, 200_000), 0);
 });
 
@@ -58,7 +58,7 @@ test('malformed intro timing does not invent a countdown', () => {
   assert.equal(introRemainingMs({ duration_ms: 1000 }, 5_000), null);
   assert.equal(introRemainingMs({
     started_at_ms: null,
-    duration_ms: 87_757,
+    duration_ms: 87_961,
     server_now_ms: 10_000,
     received_at_ms: 20_000,
   }, 20_000), null);
@@ -82,7 +82,7 @@ test('host intro controls keep both action slots before and after music starts',
   const playing = introHostControlView({
     slide_index: 7,
     started_at_ms: 1_000,
-    duration_ms: 87_757,
+    duration_ms: 87_961,
     server_now_ms: 11_000,
     received_at_ms: 100_000,
   }, 102_500);

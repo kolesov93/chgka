@@ -14,8 +14,8 @@ import {
 
 test('blackbox uses the static image and music assets', () => {
   assert.equal(BLACKBOX_IMAGE_SOURCE, '/images/blackbox.png');
-  assert.equal(BLACKBOX_SOUND_SOURCE, '/sounds/yashik.mp3');
-  assert.equal(BLACKBOX_DURATION_MS, 31_488);
+  assert.equal(BLACKBOX_SOUND_SOURCE, '/sounds/yashik.ogg');
+  assert.equal(BLACKBOX_DURATION_MS, 31_563);
 });
 
 
@@ -58,7 +58,7 @@ test('blackbox countdown combines server progress and time since receipt', () =>
     received_at_ms: 100_000,
   };
 
-  assert.equal(blackboxRemainingMs(blackbox, 102_500), 25_238);
+  assert.equal(blackboxRemainingMs(blackbox, 102_500), 25_313);
   assert.equal(formatBlackboxRemaining(blackboxRemainingMs(blackbox, 102_500)), '0:26');
   assert.equal(blackboxRemainingMs(blackbox, 200_000), 0);
   assert.equal(formatBlackboxRemaining(0), '0:00');

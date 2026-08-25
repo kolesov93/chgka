@@ -1,12 +1,12 @@
 import React from 'react';
 import { currentAppPath } from '../appPaths';
+import { TABLE_IMAGES, TABLE_IMAGE_SIZES } from '../tableAssets';
+import { wheelRestAngle, wheelSpinTimeline } from '../wheelSpin';
 
 const SECTORS_COUNT = 13;
 const RADIUS = 42; 
 
 const IMAGES = {
-  table: currentAppPath('images/table.png'),
-  tableNo13: currentAppPath('images/table_all_arrows.png'),
   letter: currentAppPath('images/letter.png'),
   blitz: currentAppPath('images/blitz.png'),
   superblitz: currentAppPath('images/superblitz.png'),
@@ -20,57 +20,38 @@ export function GameTable({
   questionTitles = null,
   fitViewport = false,
 }) {
-  const { current_sector, target_angle, is_spinning, used_questions = [] } = gameState || {};
+  const { is_spinning, used_questions = [] } = gameState || {};
   const questionTypes = gameState?.question_types || null;
-  
-  const [rotationAngle, setRotationAngle] = React.useState(0);
+  const arrowRef = React.useRef(null);
+  const initialSpinTimeline = wheelSpinTimeline(gameState);
+  const staticArrowAngle = initialSpinTimeline?.startAngle ?? wheelRestAngle(gameState);
 
-  React.useEffect(() => {
-    if (target_angle !== null && target_angle !== undefined) {
-      
-      let targetBaseAngle = (target_angle - 90) % 360;
-      if (targetBaseAngle < 0) targetBaseAngle += 360;
+  React.useLayoutEffect(() => {
+    const arrow = arrowRef.current;
+    const timeline = wheelSpinTimeline(gameState);
+    if (!arrow || !timeline || typeof arrow.animate !== 'function') return undefined;
 
-      const currentTotalRotation = rotationAngle;
-      const currentMod = currentTotalRotation % 360;
-      let delta = targetBaseAngle - currentMod;
-      
-      if (delta <= 0) delta += 360;
+    const animation = arrow.animate(
+      [
+        { transform: `translate(-50%, -20%) rotate(${timeline.startAngle}deg)` },
+        { transform: `translate(-50%, -20%) rotate(${timeline.finalAngle}deg)` },
+      ],
+      {
+        duration: timeline.durationMs,
+        easing: 'cubic-bezier(0, 0, 0.2, 1)',
+        fill: 'both',
+      },
+    );
+    animation.pause();
+    animation.currentTime = timeline.elapsedMs;
+    if (timeline.remainingMs > 0) animation.play();
 
-      const spins = 5 * 360;
-      const finalAngle = currentTotalRotation + delta + spins;
-      
-      setRotationAngle(finalAngle);
-    }
-  }, [target_angle]);
-
-  // Синхронизация при сбросе/загрузке
-  React.useEffect(() => {
-    // Если мы не крутимся (нет активной цели), ставим стрелку туда, где она должна быть
-    // Но теперь у нас нет "угла сектора" в явном виде от сервера, есть только current_sector.
-    // Придется считать угол сектора самим, чтобы "восстановить" положение.
-    // current_sector 1 -> 90 + 1*step
-    
-    if (target_angle === null && current_sector) {
-        const angleStep = 360 / SECTORS_COUNT;
-        const sectorAngle = 90 + (current_sector * angleStep);
-        
-        // Приводим к CSS координатам
-        const cssAngle = sectorAngle - 90; 
-        setRotationAngle(cssAngle);
-    }
-  }, [current_sector, target_angle]);
-
-  // Сброс угла в 0..360
-  React.useEffect(() => {
-    if (!is_spinning && gameState?.spin_duration === 0) {
-      setRotationAngle(prev => prev % 360);
-    }
-  }, [is_spinning, gameState?.spin_duration]);
+    return () => animation.cancel();
+  }, [is_spinning, gameState?.spin_id]);
 
   // Картинка стола: меняем, если 13 сектор уже сыгран
   const is13Played = used_questions.includes(13);
-  const tableImage = is13Played ? IMAGES.tableNo13 : IMAGES.table;
+  const tableImage = is13Played ? TABLE_IMAGES.tableNo13 : TABLE_IMAGES.table;
 
   const renderEnvelopes = () => {
     const envelopes = [];
@@ -138,7 +119,11 @@ export function GameTable({
         : undefined}
     >
       <img 
-        src={tableImage} 
+        src={tableImage.src}
+        srcSet={tableImage.srcSet}
+        sizes={fitViewport ? TABLE_IMAGE_SIZES.fitViewport : TABLE_IMAGE_SIZES.default}
+        width="2000"
+        height="2000"
         alt="Игровой стол"
         className="w-full h-full object-contain"
       />
@@ -149,11 +134,11 @@ export function GameTable({
       
       {/* Стрелка */}
       <div 
-        className="absolute top-1/2 left-1/2 w-[5%] h-[60%] transition-transform ease-out"
+        ref={arrowRef}
+        className="absolute top-1/2 left-1/2 w-[5%] h-[60%]"
         style={{
             transformOrigin: '50% 20%',
-            transform: `translate(-50%, -20%) rotate(${rotationAngle}deg)`, 
-            transitionDuration: `${gameState?.spin_duration || 0}s`
+            transform: `translate(-50%, -20%) rotate(${staticArrowAngle}deg)`,
         }}
       >
         <img 

@@ -1,4 +1,4 @@
-import { mediaUrl } from '../socket';
+import { authorPhotoAssetUrl, mediaUrl } from '../socket';
 import { authorMediaCaption, authorMediaSource, isAuthorMedia } from '../authorMedia';
 import { playbackStateLabel } from '../uiText';
 import { SynchronizedMedia } from './SynchronizedMedia';
@@ -8,10 +8,13 @@ export function SharedMediaRenderer({ media, volume, children }) {
 
   if (isAuthorMedia(media)) {
     const caption = authorMediaCaption(media);
+    const resolvedAuthorSource = media.author_photo_asset_id
+      ? authorPhotoAssetUrl(media.author_photo_asset_id)
+      : mediaUrl(media.media_id);
     return (
       <figure className="w-full rounded-xl border border-slate-700 bg-slate-800/40 p-4 text-center">
         <img
-          src={authorMediaSource(media, mediaUrl(media.media_id))}
+          src={authorMediaSource(media, resolvedAuthorSource)}
           alt={caption || '13-й сектор'}
           className="mx-auto max-h-[520px] w-auto rounded-lg object-contain"
         />

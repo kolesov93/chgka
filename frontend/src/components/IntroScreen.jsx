@@ -5,7 +5,8 @@ import {
   introSlideLabel,
   introSlideSource,
 } from '../intro';
-import { introAuthorPhotoUrl } from '../socket';
+import { authorPhotoAssetUrl } from '../socket';
+import { markIntroBoundaryReady } from '../mediaPrefetch';
 
 export function IntroScreen({ intro, isAdmin = false, introHtml = null }) {
   const [failedPhotoKeys, setFailedPhotoKeys] = useState([]);
@@ -32,6 +33,7 @@ export function IntroScreen({ intro, isAdmin = false, introHtml = null }) {
           <img
             src={slideSource}
             alt={introSlideLabel(slideIndex)}
+            onLoad={slideIndex === 0 ? () => markIntroBoundaryReady() : undefined}
             className="mx-auto max-h-[72vh] w-full rounded-lg object-contain"
           />
         )}
@@ -39,8 +41,10 @@ export function IntroScreen({ intro, isAdmin = false, introHtml = null }) {
           <div className={hasMultipleAuthors ? 'grid grid-cols-3 gap-2 md:gap-4' : ''}>
             {authors.map((author) => {
               const photoKey = `${author.sector}:${author.slot}`;
-              const source = author.has_photo && !failedPhotoKeys.includes(photoKey)
-                ? introAuthorPhotoUrl(author.sector, author.slot)
+              const source = author.has_photo
+                && author.photo_asset_id
+                && !failedPhotoKeys.includes(photoKey)
+                ? authorPhotoAssetUrl(author.photo_asset_id)
                 : INTRO_FALLBACK_AUTHOR_SOURCE;
               const caption = introAuthorCaption(author);
 

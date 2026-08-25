@@ -7,6 +7,7 @@ venv/
 .env
 runtime-data/
 /questions/
+/performance-results/
 
 # Node.js
 node_modules/

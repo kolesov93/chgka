@@ -62,6 +62,8 @@ def _invalidate_spin(state: AppState) -> bool:
     wheel["target_angle"] = None
     wheel["playing_sector"] = None
     wheel["spin_duration"] = 0
+    wheel["spin_started_at_ms"] = None
+    wheel["spin_start_angle"] = None
     wheel["is_spinning"] = False
     return was_spinning
 

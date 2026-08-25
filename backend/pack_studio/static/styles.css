@@ -147,9 +147,65 @@ h2 {
 }
 
 .asset-panel {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
   padding: 22px 16px 28px;
   border-right: 1px solid var(--line);
   background: #0c1321;
+}
+
+.budget-card {
+  display: grid;
+  gap: 6px;
+  margin: 0 5px 14px;
+  padding: 11px;
+  border: 1px solid #284d46;
+  border-radius: 11px;
+  background: #102722;
+}
+
+.budget-card.warning {
+  border-color: #84662b;
+  background: #2b2415;
+}
+
+.budget-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.budget-head span {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.budget-head strong {
+  color: var(--green);
+  font-size: 14px;
+}
+
+.budget-card.warning .budget-head strong,
+.budget-card.warning .budget-status {
+  color: var(--yellow);
+}
+
+.budget-meta,
+.budget-status {
+  overflow: hidden;
+  color: #aab8cc;
+  font-size: 10px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+}
+
+.budget-status {
+  color: var(--green);
 }
 
 .panel-title {
@@ -216,8 +272,9 @@ h2 {
 
 .asset-list {
   display: grid;
+  min-height: 180px;
+  flex: 1;
   gap: 7px;
-  max-height: calc(100vh - 270px);
   overflow-y: auto;
   padding: 3px 5px 30px;
 }

@@ -1,15 +1,145 @@
 # CHGKA Web Current State
 
-- Snapshot date: 2026-08-25
+- Snapshot date: 2026-08-26
 - Latest completed task: `docs/tasks/0038-pack-studio.md`.
-- Current branch: `main` after the accepted Pack Studio merge `be97299`.
+- Current branch: `task/audio-compression`, stacked on `task/performance-hardening`,
+  which is stacked on
+  `task/media-prefetch`, `task/optimize-sample-pack-media`, `task/responsive-table-assets`,
+  `task/static-asset-delivery` and the still-unmerged `task/performance-baseline`
+  from local `main` after Pack Studio closure.
 - Status: the first practical-release milestone, its UX/layout follow-ups,
   question lead-ins and the separate local Pack Studio are implemented,
-  verified, accepted and merged into `main`.
+  verified, accepted and merged into `main`. Task 0039 is implementing a local
+  repeatable weak-network/weak-client performance baseline without changing
+  production behavior. Task 0040 uses that baseline to optimize versioned
+  built-in static delivery. Task 0041 then serves responsive table variants;
+  task 0042 applies the already reviewed Pack Studio recommendations to the
+  repository fixture. Task 0043 adds bounded author prefetch during intro and
+  exact selected-round prefetch during spin. Task 0044 runs the benchmark on
+  exact production images, enables text gzip, prioritizes the next-screen
+  table, adds long-state/AV audits and gives Pack Studio a warning-only output
+  budget. One combined 0039–0044 smoke is ready for user acceptance before the
+  stacked merges. Task 0045 then applies the user's per-track A/B decisions to
+  the built-in audio while preserving the former MP3 files outside public
+  assets.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
 ## Repository checkpoint
+
+- Task 0045 preserves all 16 former public MP3 files under
+  `assets/audio-originals/` and serves only the reviewed encodings: MP3 96
+  Kbit/s for `sig1`–`sig3`, stereo Ogg Opus 64 Kbit/s VBR for the remaining 13
+  tracks. Public audio falls from `9 803 417` to `4 122 033` bytes (`−57.95%`).
+  A centralized tested path catalog prevents codec drift; intro and black-box
+  countdowns follow the new measured durations. A smoke-found reconnect bug is
+  fixed with a server-authoritative wheel start/snapshot timeline: both arrow
+  and looped audio seek to elapsed time, including the intrinsic second-half
+  fade. All selected files decode cleanly; 326 backend tests, 29 frontend
+  test-files, both Vite builds, pack validation and versioned MIME/cache checks
+  pass. Exact Docker verification remains in the user smoke because local Snap
+  blocks Docker before Compose; VPS was not used. Exact acceptance steps are in
+  task 0045.
+
+- Task 0044 builds the exact production containers for every benchmark sample
+  and records protocol, encoding, cache, Range and body-transfer facts. Text
+  gzip reduces the representative weak-network HTTP total from `4.15` to
+  `3.69 MiB`, while JS/CSS transfer falls from about `605/75` to `180/14 KiB`.
+  After intro slide 00, responsive table prefetch runs before author photos;
+  a five-second intro pause reduces the remaining table transition from about
+  `8.8` to `4.1 s` at 1 Mbit/s without blocking immediate skip. A worst-state
+  audit (`6:5`, 11 used sectors, 50 live-log rows) stays bounded at `4447 B`;
+  the final CPU×4/1-Mbit/s pass has player p95 receive→two-paints `31.7 ms`
+  and host p95 `80.4 ms`. Exact sector-03 MP3 and sector-06 MP4 journeys are
+  ready by spin end, reuse Range cache with zero repeated body bytes, and reach
+  `playing` in `164/154 ms` on that profile. No additional runtime cache or
+  state abstraction is justified. Pack Studio now continuously displays the
+  selected output's bytes, largest file and 1-Mbit/s estimate, warning above
+  1 MiB per asset or 10 MiB total without blocking a reviewed original. Clean
+  verification passes 324 backend tests, 27 frontend test-files, pack
+  validation, both builds and the combined production audit without browser
+  errors. VPS was not touched; exact acceptance steps are in task 0044.
+
+- Task 0043 gives all real author photos stable SHA-256 URLs with immutable
+  browser caching. Their concurrency-two queue starts only after the intro
+  boundary image is ready and is cancelled by intro exit or urgent round work.
+  Spin now sends active clients tokens only for the selected round's media;
+  tokens remain bound to its `spin_id`/round and are reused by normal admin
+  render and share. The clean `3×4` benchmark completed `12/12` samples without
+  browser errors: all three selected sector-02 images were ready before spin end
+  in every profile, with only `284 848` transferred bytes across prefetch and
+  cached render. On 1 Mbit/s immediate intro skip author traffic stops after
+  one `143 762`-byte file. Weak/combined question readiness improves by
+  `9.89%`/`8.88%` against task 0042, while table/start and ≈60 FPS spin remain
+  stable. All 323 backend tests, 26 frontend test-files, pack validation, root
+  and `/chgka/` builds and production Nginx config pass locally. VPS was not
+  touched; exact combined acceptance smoke is in task 0043.
+
+- Task 0042 replaces the 12 sample-pack author JPEGs with the exact `compact`
+  candidates already reviewed by the user in Pack Studio. All five question
+  images select `lossless` and remain byte-identical. The 17 parsed images fall
+  from `28 512 884` to `3 368 079` bytes (`−88.2%`); paths, extensions,
+  Markdown, question IDs, audio/video and pack structure are unchanged, and no
+  Studio manifest is copied. The clean `3×4` benchmark completed `12/12`
+  samples without browser errors: against task 0041, HTTP body traffic falls
+  from `5.24` to `3.55 MiB` (`32.15%`) and weak/combined question readiness
+  from `25.83/25.89` to `11.70/11.72 s` (`54.70/54.71%`). Table readiness,
+  zero-byte warm reload and ≈60 FPS spin remain stable. Against the original
+  task-0039 baseline, total HTTP falls `53.39–57.10%` and weak/combined table
+  readiness remains about `54%` faster. Pack Studio build, exact output hashes,
+  contact-sheet decode, production parser, all 320 backend and 25 frontend
+  test-files and both builds pass locally. VPS was not touched.
+
+- Task 0041 adds lossless `800/1200/1600` px candidates for both table states
+  while retaining the task-0040 `2000px` files as high-density fallback.
+  Browser-native `srcset`/`sizes` chooses the resource; the benchmark records
+  the actual `currentSrc`, source width, rendered width and DPR. The clean
+  `3×4` run completed `12/12` samples without browser errors and selected
+  `800w` for every DPR 1 client. Against task 0040, HTTP body traffic falls
+  from `6.57` to `5.24 MiB` (`20.31%`), weak-network table readiness from
+  `14.70` to `8.63 s` (`41.30%`), and combined from `14.69` to `8.89 s`
+  (`39.49%`). Against the original task-0039 baseline, the weak/combined table
+  improvement is `54.89%`/`53.83%`. A separate DPR 2 Chromium run selected
+  `1600w` and covered both slots. Spin remains about 60 FPS, question readiness
+  remains pack-media-bound, root and `/chgka/` builds plus all 320 backend and
+  25 frontend test-files pass. Visual acceptance of both table states remains
+  in the combined user smoke; question-pack media is untouched.
+
+- Task 0040 automatically fingerprints built-in image/sound URLs from their
+  content, applies long immutable caching only to versioned public resources
+  and Vite-hashed build assets, and leaves HTML/unversioned resources
+  revalidatable. Both table images are pixel-identical lossless WebP at about
+  `1.04 MB` instead of `1.60 MB`; question-pack media is untouched. The wheel
+  audio uses a normal cacheable fetch plus a page-local Blob URL, with direct
+  playback fallback, because Chromium otherwise repeated the complete 692 KB
+  Range transfer on reload. The clean implementation run completed `12/12`
+  samples without browser errors: HTTP body traffic falls from `8.28` to `6.57`
+  MiB in the unconstrained profile (`20.66%`), median warm transfer from about
+  `695 KB` to `0`, and 1 Mbit/s table readiness from `19.13` to `14.70` seconds
+  (`23.15%`). Question readiness remains about `25.82` seconds because the
+  unchanged sample sector is dominated by its 1.91 MB pack author photo. Spin
+  remains about 60 FPS. Preview headers, a locally built production Nginx image
+  including `nginx -t`, comparison report and exact checks pass; VPS was not
+  touched. Details and acceptance smoke are in task 0040.
+
+- Task 0039 adds a Playwright/CDP benchmark around a real production build,
+  temporary backend/Vite preview and independent host/player Socket.IO
+  sessions. Its deterministic journey covers login, join, start, intro skip,
+  wheel animation, fully loaded question images and reconnect. Four profiles
+  separate baseline, CPU ×4, 1 Mbit/s with 180 ms RTT and their combination;
+  reports retain raw samples, medians, timings, observed encoded HTTP body
+  bytes, WebSocket frames, largest resources, cache reuse, long tasks and rAF
+  frame gaps. Results are local ignored JSON rather than a hardware-sensitive
+  CI gate, and a separate command compares matching profiles between two
+  revisions. The final committed-code run completed three samples for each
+  profile (`12/12`, no browser errors): baseline/combined spin medians are
+  `59.01`/`59.99` FPS, while 1 Mbit/s increases full table readiness to about
+  `19.1` seconds and the sector-02 question with three images to about `25.8`
+  seconds. The journey observes roughly `8.28` MiB HTTP body traffic versus
+  `35.8` KiB incoming WebSocket frames; table, repeated wheel audio and
+  tokenized question media dominate. All 320 backend tests, 22 frontend
+  test-files, npm audit, both production builds, report comparison and
+  structural smoke pass. Exact acceptance steps are in task 0039.
 
 - Task 0038 implementation commit `fe87be3` and merge commit `be97299` add the
   root `pack-studio` launcher and loopback-only graphical
