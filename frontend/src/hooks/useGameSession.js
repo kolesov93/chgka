@@ -58,7 +58,6 @@ export function useGameSession(entrypoint) {
   }, []);
 
   useEffect(() => {
-    let previousPhase = null;
     if (adminExpiresAtMs === null) return undefined;
 
     const delayMs = Math.max(0, adminExpiresAtMs - Date.now());
@@ -131,6 +130,8 @@ export function useGameSession(entrypoint) {
   }, [addNotification]);
 
   useEffect(() => {
+    let previousPhase = null;
+
     function onConnect() {
       setIsConnected(true);
 
