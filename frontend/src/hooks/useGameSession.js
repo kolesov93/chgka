@@ -149,6 +149,7 @@ export function useGameSession(entrypoint) {
     }
 
     function onStateUpdate(newState) {
+      globalThis.__chgkaBenchmark?.recordStateUpdate?.(newState);
       if (!newState) {
         setGameState(newState);
         return;

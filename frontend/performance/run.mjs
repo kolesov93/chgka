@@ -10,7 +10,13 @@ import { fileURLToPath } from 'node:url';
 
 import { chromium } from 'playwright';
 
-import { frameMetrics, round, summarizeSamples } from './metrics.mjs';
+import {
+  frameMetrics,
+  median,
+  percentile,
+  round,
+  summarizeSamples,
+} from './metrics.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(scriptDir, '..');
@@ -74,6 +80,7 @@ Options:
   --output <file>       result JSON path (default: performance-results/<timestamp>.json)
   --device-scale-factor browser DPR, 1..4 (default: 1)
   --intro-dwell-ms <n>  wait on ready intro slide 00 before skip, 0..60000
+  --audit <name>        none, long-game, av or all (default: none)
   --headed              show Chromium windows
   --skip-build          reuse existing production images or frontend/dist
   --help                show this message`;
@@ -89,6 +96,7 @@ function parseArgs(argv) {
     headed: false,
     skipBuild: false,
     introDwellMs: 0,
+    audit: 'none',
   };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
@@ -102,6 +110,7 @@ function parseArgs(argv) {
     else if (argument === '--headed') options.headed = true;
     else if (argument === '--skip-build') options.skipBuild = true;
     else if (argument === '--intro-dwell-ms') options.introDwellMs = Number(argv[++index]);
+    else if (argument === '--audit') options.audit = argv[++index];
     else if (argument === '--help') {
       console.log(usage());
       process.exit(0);
@@ -127,6 +136,9 @@ function parseArgs(argv) {
       || options.introDwellMs < 0
       || options.introDwellMs > 60_000) {
     throw new Error('--intro-dwell-ms должен быть целым числом от 0 до 60000');
+  }
+  if (!['none', 'long-game', 'av', 'all'].includes(options.audit)) {
+    throw new Error('--audit должен быть none, long-game, av или all');
   }
   return options;
 }
@@ -423,6 +435,8 @@ function pageProbe() {
     active: null,
     longTasks: [],
     prefetch: { author: null, table: null, round: null },
+    latestState: null,
+    stateUpdates: [],
   };
   window.addEventListener('chgka:media-prefetch', (event) => {
     const detail = event.detail;
@@ -441,6 +455,26 @@ function pageProbe() {
     // Long Tasks API is optional; frame metrics remain available.
   }
   window.__chgkaBenchmark = {
+    recordStateUpdate(payload) {
+      const receivedAt = performance.now();
+      const record = {
+        received_at_ms: receivedAt,
+        payload_bytes: new TextEncoder().encode(JSON.stringify(payload)).byteLength,
+        paint_ms: null,
+      };
+      state.latestState = structuredClone(payload);
+      state.stateUpdates.push(record);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        record.paint_ms = performance.now() - receivedAt;
+      }));
+    },
+    stateUpdateSnapshot() {
+      return {
+        count: state.stateUpdates.length,
+        updates: structuredClone(state.stateUpdates),
+        latest_state: structuredClone(state.latestState),
+      };
+    },
     startSpin() {
       const active = {
         running: true,
@@ -759,6 +793,127 @@ async function resourceTiming(page) {
   });
 }
 
+async function stateUpdateSnapshot(page) {
+  return page.evaluate(() => window.__chgkaBenchmark.stateUpdateSnapshot());
+}
+
+async function waitForStateUpdateCount(page, minimum) {
+  await page.waitForFunction(
+    (target) => window.__chgkaBenchmark.stateUpdateSnapshot().count >= target,
+    minimum,
+  );
+}
+
+async function settleTwoPaints(page) {
+  await page.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+}
+
+function clientStateAudit(snapshot, baselineCount) {
+  const updates = snapshot.updates.slice(baselineCount);
+  const payloadBytes = updates.map((entry) => entry.payload_bytes);
+  const paintMs = updates.map((entry) => entry.paint_ms).filter(Number.isFinite);
+  return {
+    update_count: updates.length,
+    first_payload_bytes: payloadBytes[0] ?? null,
+    final_payload_bytes: payloadBytes.at(-1) ?? null,
+    max_payload_bytes: payloadBytes.length ? Math.max(...payloadBytes) : null,
+    payload_growth_bytes: payloadBytes.length
+      ? payloadBytes.at(-1) - payloadBytes[0]
+      : null,
+    median_update_to_paint_ms: round(median(paintMs)),
+    p95_update_to_paint_ms: round(percentile(paintMs, 0.95)),
+    max_update_to_paint_ms: round(paintMs.length ? Math.max(...paintMs) : null),
+  };
+}
+
+async function runLongGameAudit(admin, player, adminNetwork, playerNetwork) {
+  const [adminBefore, playerBefore] = await Promise.all([
+    stateUpdateSnapshot(admin),
+    stateUpdateSnapshot(player),
+  ]);
+  const networkBefore = addNetwork(adminNetwork.snapshot(), playerNetwork.snapshot());
+  let adminTarget = adminBefore.count;
+  let playerTarget = playerBefore.count;
+  const applyAndWait = async (action) => {
+    adminTarget += 1;
+    playerTarget += 1;
+    await action();
+    await Promise.all([
+      waitForStateUpdateCount(admin, adminTarget),
+      waitForStateUpdateCount(player, playerTarget),
+    ]);
+  };
+
+  const recoveryToggle = admin.getByRole('button', {
+    name: /Восстановление игры/,
+  });
+  await recoveryToggle.click();
+  const recoveryPanel = recoveryToggle.locator('..');
+  const sectorSection = recoveryPanel
+    .getByText('Сыгранные / доступные', { exact: true })
+    .locator('..');
+
+  const startingUsed = new Set(playerBefore.latest_state?.used_questions || []);
+  for (let sector = 1; sector <= 11; sector += 1) {
+    if (startingUsed.has(sector)) continue;
+    await applyAndWait(() => sectorSection.getByRole('button', {
+      name: String(sector),
+      exact: true,
+    }).click());
+  }
+
+  const scoreSection = recoveryPanel.getByText('Точный счёт', { exact: true }).locator('..');
+  const znatokiInput = scoreSection.getByLabel('Знатоки', { exact: true });
+  const tvInput = scoreSection.getByLabel('Телезрители', { exact: true });
+  const applyScore = scoreSection.getByRole('button', { name: 'Применить', exact: true });
+  const afterSectors = await stateUpdateSnapshot(player);
+  const logsNeeded = Math.max(1, 50 - (afterSectors.latest_state?.logs?.length || 0));
+  for (let index = 0; index < logsNeeded; index += 1) {
+    const isFinal = index === logsNeeded - 1;
+    await znatokiInput.fill(isFinal ? '6' : String(4 + (index % 2)));
+    await tvInput.fill(isFinal ? '5' : String(3 + (index % 2)));
+    await applyAndWait(() => applyScore.click());
+  }
+
+  await Promise.all([settleTwoPaints(admin), settleTwoPaints(player)]);
+  const [adminAfter, playerAfter] = await Promise.all([
+    stateUpdateSnapshot(admin),
+    stateUpdateSnapshot(player),
+  ]);
+  const finalState = playerAfter.latest_state;
+  if (finalState?.logs?.length !== 50) {
+    throw new Error(`long-game audit ожидал 50 live-log entries, получил ${finalState?.logs?.length}`);
+  }
+  if (finalState?.used_questions?.length !== 11) {
+    throw new Error(
+      `long-game audit ожидал 11 сыгранных секторов, получил ${finalState?.used_questions?.length}`,
+    );
+  }
+  if (finalState?.score?.znatoki !== 6 || finalState?.score?.tv !== 5) {
+    throw new Error('long-game audit не достиг финальной формы счёта 6:5');
+  }
+
+  const networkAfter = addNetwork(adminNetwork.snapshot(), playerNetwork.snapshot());
+  const network = subtractNetwork(networkAfter, networkBefore);
+  return {
+    state_shape: {
+      score: finalState.score,
+      used_question_count: finalState.used_questions.length,
+      live_log_count: finalState.logs.length,
+    },
+    admin: clientStateAudit(adminAfter, adminBefore.count),
+    player: clientStateAudit(playerAfter, playerBefore.count),
+    websocket: {
+      received_bytes: network.ws_received_bytes,
+      sent_bytes: network.ws_sent_bytes,
+      received_frames: network.ws_received_frames,
+      sent_frames: network.ws_sent_frames,
+    },
+  };
+}
+
 async function runScenario(
   browser,
   services,
@@ -766,6 +921,7 @@ async function runScenario(
   sampleIndex,
   deviceScaleFactor,
   introDwellMs,
+  audit,
 ) {
   const browserErrors = [];
   const contextOptions = {
@@ -774,7 +930,10 @@ async function runScenario(
   };
   const adminContext = await browser.newContext(contextOptions);
   const playerContext = await browser.newContext(contextOptions);
-  await playerContext.addInitScript(pageProbe);
+  await Promise.all([
+    adminContext.addInitScript(pageProbe),
+    playerContext.addInitScript(pageProbe),
+  ]);
   const admin = await adminContext.newPage();
   const player = await playerContext.newPage();
   admin.setDefaultTimeout(60_000);
@@ -888,6 +1047,9 @@ async function runScenario(
         : 0,
     };
     const network = addNetwork(adminNetwork.snapshot(), playerNetwork.snapshot());
+    const longGame = audit === 'long-game' || audit === 'all'
+      ? await runLongGameAudit(admin, player, adminNetwork, playerNetwork)
+      : null;
 
     if (browserErrors.some((message) => !message.includes('net::ERR_ABORTED'))) {
       throw new Error(`Ошибки browser runtime:\n${browserErrors.join('\n')}`);
@@ -931,6 +1093,7 @@ async function runScenario(
         reconnected_player: reconnectedPlayerTableImage,
       },
       browser_errors: browserErrors,
+      ...(longGame ? { long_game: longGame } : {}),
     };
   } finally {
     await Promise.all([adminContext.close(), playerContext.close()]);
@@ -953,6 +1116,34 @@ function printSummary(profileName, summary) {
     + `WS rx ${(summary.network.ws_received_bytes / 1024).toFixed(1)} KiB; `
     + `spin ${summary.spin.fps} FPS, p95 ${summary.spin.p95_frame_gap_ms} ms`,
   );
+  if (summary.long_game) {
+    console.log(
+      `  long-game: ${summary.long_game.final_payload_bytes} B state; `
+      + `admin p95 ${summary.long_game.admin_p95_update_to_paint_ms} ms; `
+      + `player p95 ${summary.long_game.player_p95_update_to_paint_ms} ms`,
+    );
+  }
+}
+
+function addAuditSummary(summary, samples) {
+  const longGames = samples.map((sample) => sample.long_game).filter(Boolean);
+  if (longGames.length > 0) {
+    summary.long_game = {
+      final_payload_bytes: round(median(
+        longGames.map((audit) => audit.player.final_payload_bytes),
+      )),
+      admin_p95_update_to_paint_ms: round(median(
+        longGames.map((audit) => audit.admin.p95_update_to_paint_ms),
+      )),
+      player_p95_update_to_paint_ms: round(median(
+        longGames.map((audit) => audit.player.p95_update_to_paint_ms),
+      )),
+      websocket_received_bytes: round(median(
+        longGames.map((audit) => audit.websocket.received_bytes),
+      )),
+    };
+  }
+  return summary;
 }
 
 async function main() {
@@ -1009,6 +1200,7 @@ async function main() {
       device_scale_factor: options.deviceScaleFactor,
       runtime: options.runtime,
       intro_dwell_ms: options.introDwellMs,
+      audit: options.audit,
     },
     profiles: {},
   };
@@ -1032,6 +1224,7 @@ async function main() {
             sampleIndex,
             options.deviceScaleFactor,
             options.introDwellMs,
+            options.audit,
           );
           samples.push(sample);
           console.log(
@@ -1042,7 +1235,7 @@ async function main() {
           await stopServices(services);
         }
       }
-      const summary = summarizeSamples(samples);
+      const summary = addAuditSummary(summarizeSamples(samples), samples);
       result.profiles[profileName] = { settings, samples, median: summary };
       printSummary(profileName, summary);
     }

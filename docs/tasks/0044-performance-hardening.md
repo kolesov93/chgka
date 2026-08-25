@@ -31,9 +31,11 @@ runtime-изменения только там, где baseline подтверж
 2. После полной загрузки стартового intro-слайда сначала подготовить responsive
    table asset для фактического viewport/DPR, затем продолжить очередь авторов.
    Сравнить мгновенный skip и реалистичную intro-паузу.
-3. Добавить worst-legal-game audit: 11 scoring rounds (`6:5`), capped live log,
-   последний public snapshot и client render/update cost. Устранять только
-   подтверждённый рост, а не переписывать state contract заранее.
+3. Добавить worst-legal-state audit: штатной панелью восстановления получить
+   ту же предельную форму (`6:5`, 11 сыгранных секторов) и более тяжёлый capped
+   live log на 50 записей; измерить последний public snapshot и client
+   render/update cost. Устранять только подтверждённый рост, а не переписывать
+   state contract заранее.
 4. Добавить отдельные sector-03 audio и sector-06 video journeys. Считать bytes,
    Range/request reuse, readiness к spin end и задержку `Play → playing`.
    Удерживать Blob/object URL только если обычный HTTP cache реально повторяет
@@ -60,7 +62,7 @@ runtime-изменения только там, где baseline подтверж
 | Production frontend | image из `frontend/Dockerfile.production` с `production-nginx.conf` и base `/chgka/` | текущий deploy contract |
 | Слабая сеть/клиент | 1 Mbit/s down, 512 Kbit/s up, RTT 180 ms; CPU ×4 для combined | принятый task-0039 profile |
 | Intro-пауза | измеримые сценарии immediate skip и dwell после ready slide 00 | пользовательское требование + intro state machine |
-| Длинная игра | максимальная легальная последовательность 11 раундов до `6:5` | текущие правила завершения игры |
+| Длинная игра | предельная форма 11 сыгранных секторов и `6:5`, плюс максимальные 50 live-log записей | текущие правила завершения игры + `add_log` cap |
 | Повторный transfer | положительный `encodedDataLength` того же token URL после успешного prefetch | CDP Network contract |
 | Задержка media | host `Воспроизвести` → `playing` на admitted player element | текущий synchronized media UX |
 | Выбранный output | original или candidate из сохранённого `Asset.decision`; pending использует original только для preview summary | Pack Studio project contract |
@@ -107,7 +109,9 @@ runtime-изменения только там, где baseline подтверж
 - [x] Intro table preload измерен для immediate/dwell и не блокирует flow:
   immediate `8754 ms`, после `5000 ms` dwell — `4065 ms`; очередь авторов
   не конкурирует с ещё загружающимся столом.
-- [ ] Worst-legal-game audit доказывает bounded payload/render либо приводит к фиксу.
+- [x] Worst-legal-state audit доказывает bounded payload/render: финальный
+  public payload `4447 B`; p95 receive→two-paints `33.5 ms` у ведущего и
+  `32.3 ms` у игрока в baseline. Runtime fix не требуется.
 - [ ] Audio/video journeys доказывают reuse и измеряют Play → playing.
 - [ ] Pack Studio показывает warning-only selected-output budget.
 - [ ] Backend/frontend/Pack Studio tests, builds и clean benchmarks проходят.
