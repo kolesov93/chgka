@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PYTHONPATH="${repo_dir}/backend${PYTHONPATH:+:${PYTHONPATH}}"
+if ! python3 -c 'import fastapi, PIL, uvicorn' >/dev/null 2>&1; then
+  echo "Не найдены зависимости Pack Studio." >&2
+  echo "Установите их: python3 -m pip install -r ${repo_dir}/backend/requirements-tools.txt" >&2
+  exit 1
+fi
+exec python3 -m pack_studio "$@"

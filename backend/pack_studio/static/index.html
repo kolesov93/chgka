@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CHGKA · Pack Studio</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div>
+        <p class="eyebrow">Что? Где? Когда?</p>
+        <h1>Pack Studio</h1>
+      </div>
+      <div class="paths" aria-label="Пути проекта">
+        <div><span>source</span><code id="sourcePath">—</code></div>
+        <div><span>output</span><code id="outputPath">—</code></div>
+      </div>
+      <div class="progress-box">
+        <strong id="progressText">0 / 0</strong>
+        <span>проверено</span>
+        <div class="progress-track"><i id="progressBar"></i></div>
+      </div>
+    </header>
+
+    <main class="app-shell">
+      <aside class="asset-panel">
+        <div class="panel-title">
+          <h2>Изображения</h2>
+          <span id="assetCount" class="count-pill">0</span>
+        </div>
+        <div class="filter-row" role="group" aria-label="Фильтр изображений">
+          <button class="filter active" data-filter="all">Все</button>
+          <button class="filter" data-filter="pending">Не проверены</button>
+          <button class="filter" data-filter="question">Вопросы</button>
+          <button class="filter" data-filter="author">Авторы</button>
+        </div>
+        <div id="assetList" class="asset-list"></div>
+      </aside>
+
+      <section class="workspace">
+        <div class="workspace-head">
+          <div>
+            <div class="asset-kind" id="assetKind">—</div>
+            <h2 id="assetPath">Выберите изображение</h2>
+            <p id="assetContext" class="muted"></p>
+          </div>
+          <button id="fullscreenButton" class="secondary">На весь экран</button>
+        </div>
+
+        <div class="controls-card">
+          <div class="control-group">
+            <span class="control-label">Кандидат</span>
+            <div id="profileButtons" class="segmented"></div>
+          </div>
+          <div class="control-group">
+            <span class="control-label">Сравнение</span>
+            <div class="segmented" id="modeButtons">
+              <button data-mode="side" class="active">Рядом</button>
+              <button data-mode="slider">Шторка</button>
+              <button data-mode="blink">A/B</button>
+              <button data-mode="diff">Разница</button>
+            </div>
+          </div>
+          <div class="control-group zoom-group">
+            <span class="control-label">Масштаб</span>
+            <div class="segmented" id="zoomButtons">
+              <button data-zoom="fit" class="active">Вписать</button>
+              <button data-zoom="1">100%</button>
+              <button data-zoom="2">200%</button>
+              <button data-zoom="4">400%</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="viewer" class="viewer-card">
+          <button id="exitFullscreenButton" class="fullscreen-close" type="button">Закрыть</button>
+          <div id="emptyState" class="empty-state">
+            <div class="empty-icon">◐</div>
+            <p>Слева выберите изображение для проверки.</p>
+          </div>
+          <div id="sideView" class="comparison-view hidden"></div>
+          <div id="singleView" class="comparison-view hidden"></div>
+        </div>
+
+        <div id="metricsCard" class="metrics-card hidden">
+          <div class="metric-block">
+            <span>Оригинал</span>
+            <strong id="originalMetrics">—</strong>
+          </div>
+          <div class="metric-arrow">→</div>
+          <div class="metric-block candidate-metric">
+            <span id="candidateLabel">Кандидат</span>
+            <strong id="candidateMetrics">—</strong>
+          </div>
+          <div class="saving" id="savingMetric">—</div>
+        </div>
+
+        <div id="decisionCard" class="decision-card hidden">
+          <div>
+            <span class="control-label">Решение для этого файла</span>
+            <p id="decisionHint">Оригинал всегда можно сохранить без изменений.</p>
+          </div>
+          <div class="decision-actions">
+            <button id="keepOriginal" class="secondary large">Оставить оригинал</button>
+            <button id="acceptCandidate" class="primary large">Выбрать кандидата</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="build-bar">
+      <div>
+        <strong id="buildTitle">Проверьте все изображения</strong>
+        <span id="buildStatus">Output обновляется после каждого решения.</span>
+      </div>
+      <button id="buildButton" class="primary build" disabled>Пересобрать и проверить output</button>
+    </footer>
+
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>
