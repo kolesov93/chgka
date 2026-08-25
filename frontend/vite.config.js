@@ -60,7 +60,7 @@ function backendPreviewProxy(path) {
 }
 
 const previewProxy = Object.fromEntries(
-  ['socket.io', 'media', 'intro'].map((path) => [
+  ['socket.io', 'media', 'intro', 'author-assets'].map((path) => [
     `${basePrefix}/${path}`,
     backendPreviewProxy(path),
   ]),

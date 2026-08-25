@@ -4,7 +4,7 @@ import { authorMediaCaption, authorMediaSource, isAuthorMedia } from '../authorM
 import { inlineImagePreviews } from '../inlineMedia';
 import { requiresAnswerMediaConfirmation } from '../interactionGuards';
 import { visibleLeadInHtml } from '../questionPresentation';
-import { mediaUrl, socket } from '../socket';
+import { authorPhotoAssetUrl, mediaUrl, socket } from '../socket';
 import {
   mediaSectionLabel,
   questionKindLabel,
@@ -29,10 +29,14 @@ function QuestionSection({ title, children, highlight = false, accentClass = '' 
 }
 
 function previewFromResponse(response, fallbackSection) {
+  const authorPhotoUrl = response.presentation_kind === 'author'
+    && response.author_photo_asset_id
+    ? authorPhotoAssetUrl(response.author_photo_asset_id)
+    : null;
   return {
     media_id: response.media_id,
     type: response.type,
-    url: mediaUrl(response.media_id),
+    url: authorPhotoUrl || mediaUrl(response.media_id),
     section: response.section || fallbackSection,
     name: response.name,
     media_ref: response.media_ref,
@@ -41,6 +45,7 @@ function previewFromResponse(response, fallbackSection) {
     author_city: response.author_city,
     author_asset: response.author_asset,
     has_photo: response.has_photo,
+    author_photo_asset_id: response.author_photo_asset_id,
   };
 }
 
@@ -53,7 +58,9 @@ function previewFromSharedMedia(media) {
   return {
     media_id: media.media_id,
     type: media.type,
-    url: mediaUrl(media.media_id),
+    url: media.presentation_kind === 'author' && media.author_photo_asset_id
+      ? authorPhotoAssetUrl(media.author_photo_asset_id)
+      : mediaUrl(media.media_id),
     section: isAuthorMedia(media) ? 'author' : 'current',
     name: isAuthorMedia(media)
       ? media.author_name || 'Автор вопроса'
@@ -64,6 +71,7 @@ function previewFromSharedMedia(media) {
     author_city: media.author_city,
     author_asset: media.author_asset,
     has_photo: media.has_photo,
+    author_photo_asset_id: media.author_photo_asset_id,
   };
 }
 

@@ -326,6 +326,52 @@ def test_intro_handlers_broadcast_each_slide_once_and_stop_on_completion(monkeyp
     assert any(event == "stop_sound" for event, _, _ in fake_sio.events)
 
 
+def test_game_start_prefetches_only_content_addressed_author_manifest(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    state = create_initial_app_state()
+    author_path = SAMPLE_PACK / "01" / "author.jpg"
+    admin = _authorized_admin(monkeypatch, fake_sio)
+    player = {
+        "sid": "player",
+        "name": "Игрок",
+        "role": "player",
+        "online": True,
+        "pending": False,
+    }
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "players_list", [admin, player])
+    monkeypatch.setattr(main, "author_photo_assets", {"content-hash": author_path})
+
+    asyncio.run(main.start_game("admin"))
+
+    events = [
+        (data, kwargs)
+        for event, data, kwargs in fake_sio.events
+        if event == "author_media_prefetch"
+    ]
+    assert events == [
+        (
+            {
+                "assets": [
+                    {"asset_id": "content-hash", "bytes": author_path.stat().st_size}
+                ]
+            },
+            {"to": "admin"},
+        ),
+        (
+            {
+                "assets": [
+                    {"asset_id": "content-hash", "bytes": author_path.stat().st_size}
+                ]
+            },
+            {"to": "player"},
+        ),
+    ]
+    assert str(SAMPLE_PACK) not in repr(events)
+
+
 def test_intro_advance_requires_admin(monkeypatch):
     fake_sio = FakeSio(yield_on_emit=False)
     state = create_initial_app_state(phase=PHASE_INTRO)
@@ -719,6 +765,8 @@ def test_startup_builds_public_intro_authors_from_pack(monkeypatch):
     monkeypatch.setattr(main, "app_state", state)
     monkeypatch.setattr(main, "loaded_pack", None)
     monkeypatch.setattr(main, "pack_admin_info", {})
+    monkeypatch.setattr(main, "author_photo_assets", {})
+    monkeypatch.setattr(main, "author_photo_asset_ids", {})
 
     main._load_question_pack_on_startup()
 
@@ -731,8 +779,11 @@ def test_startup_builds_public_intro_authors_from_pack(monkeypatch):
             "name": "Михаил Савченко",
             "city": "Москва",
             "has_photo": True,
+            "photo_asset_id": authors[0][0]["photo_asset_id"],
         }
     ]
+    assert len(authors[0][0]["photo_asset_id"]) == 64
+    assert main.author_photo_assets[authors[0][0]["photo_asset_id"]].name == "author.jpg"
     assert authors[3] == [
         {
             "sector": 4,
@@ -740,6 +791,9 @@ def test_startup_builds_public_intro_authors_from_pack(monkeypatch):
             "name": "Ольга Петрова",
             "city": None,
             "has_photo": slot == 1,
+            "photo_asset_id": (
+                authors[3][slot - 1]["photo_asset_id"] if slot == 1 else None
+            ),
         }
         for slot in range(1, 4)
     ]
@@ -749,6 +803,14 @@ def test_startup_builds_public_intro_authors_from_pack(monkeypatch):
     assert len(blackbox_flags) == 13
     assert blackbox_flags[8] == {"question": True, "parts": []}
     assert blackbox_flags[3] == {"question": False, "parts": [False, False, False]}
+
+    response = asyncio.run(main.get_author_asset(authors[0][0]["photo_asset_id"]))
+    assert Path(response.path).name == "author.jpg"
+    assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+    with pytest.raises(main.HTTPException) as error:
+        asyncio.run(main.get_author_asset("missing"))
+    assert error.value.status_code == 404
 
 
 def test_blackbox_start_natural_end_and_dedicated_stop_are_generation_guarded(monkeypatch):
@@ -1927,6 +1989,57 @@ def test_author_token_from_previous_blitz_part_cannot_be_shared(monkeypatch):
         assert response == {"ok": False, "error": "media_not_current"}
         assert old_author_id not in main.media_tokens
         assert state["presentation"]["shared_media"] is None
+
+    asyncio.run(run_flow())
+
+
+def test_selected_round_prefetch_token_is_reused_by_admin_and_cacheable(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    state = create_initial_app_state(phase=PHASE_PRE_ROUND)
+    state["wheel"].update(
+        {
+            "spin_id": 12,
+            "is_spinning": True,
+            "playing_sector": 2,
+        }
+    )
+    pack = parse_question_pack(SAMPLE_PACK)
+
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "loaded_pack", pack)
+    monkeypatch.setattr(main, "media_tokens", {})
+    monkeypatch.setattr(main, "players_list", [])
+
+    payload = main._round_prefetch_payload(2, 12)
+    assert payload["spin_id"] == 12
+    assert len(payload["assets"]) == 3
+    assert all(set(asset) == {"media_id", "type", "bytes"} for asset in payload["assets"])
+    assert "question_html" not in repr(payload)
+    token_by_ref = {
+        info["media_ref"]: media_id
+        for media_id, info in main.media_tokens.items()
+    }
+
+    async def run_flow():
+        prefetched = await main.get_media(payload["assets"][0]["media_id"])
+        assert prefetched.headers["cache-control"] == "private, max-age=600, immutable"
+
+        state["wheel"]["is_spinning"] = False
+        state["game"]["phase"] = PHASE_QUESTION_READING
+        state["game"]["round"] = {"kind": "normal", "sector": 2}
+        descriptor = next(iter(main._get_current_media_catalog().values()))
+        resolved = await main.admin_resolve_media(
+            "admin",
+            {"media_ref": descriptor.media_ref},
+        )
+        assert resolved["media_id"] == token_by_ref[descriptor.media_ref]
+
+        state["wheel"]["spin_id"] = 13
+        with pytest.raises(main.HTTPException) as error:
+            await main.get_media(resolved["media_id"])
+        assert error.value.status_code == 404
 
     asyncio.run(run_flow())
 

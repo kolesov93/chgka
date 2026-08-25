@@ -1,6 +1,7 @@
 import socketio
 import random
 import asyncio
+import hashlib
 import hmac
 import logging
 import secrets
@@ -52,7 +53,9 @@ from media import (
     create_media_token_info,
     create_shared_media,
     current_author_media,
+    current_round_key,
     current_media_catalog as build_current_media_catalog,
+    media_catalog_for_round,
     media_token_is_current,
     next_media_in_section,
     pause_shared_media,
@@ -455,6 +458,30 @@ personal_question_meeting_marks: dict[str, dict] = {}
 # Stored only in-memory; safe enough for development.
 media_tokens: dict = {}
 
+# Content-addressed author photos are safe to expose and cache because the
+# intro intentionally presents them to every admitted player.
+author_photo_assets: dict[str, Path] = {}
+author_photo_asset_ids: dict[Path, str] = {}
+
+
+def _register_author_photo(path: Optional[Path]) -> Optional[str]:
+    if path is None:
+        return None
+    resolved = path.resolve()
+    existing = author_photo_asset_ids.get(resolved)
+    if existing is not None:
+        return existing
+    asset_id = hashlib.sha256(resolved.read_bytes()).hexdigest()
+    author_photo_assets[asset_id] = resolved
+    author_photo_asset_ids[resolved] = asset_id
+    return asset_id
+
+
+def _author_photo_asset_id(path: Optional[Path]) -> Optional[str]:
+    if path is None:
+        return None
+    return author_photo_asset_ids.get(path.resolve())
+
 def _get_round_ctx_and_sector() -> Optional[tuple[dict, int]]:
     """
     Common validation helper: ensure we have a loaded pack, an active round context,
@@ -547,6 +574,8 @@ def _load_question_pack_on_startup() -> None:
     if len(types) != SECTORS_COUNT:
         raise RuntimeError(f"Question pack must contain {SECTORS_COUNT} questions, got {len(types)}")
 
+    author_photo_assets.clear()
+    author_photo_asset_ids.clear()
     app_state["pack"]["question_types"] = types
     app_state["pack"]["intro_authors"] = [
         [
@@ -556,6 +585,9 @@ def _load_question_pack_on_startup() -> None:
                 "name": author_question.author,
                 "city": author_question.city,
                 "has_photo": author_question.author_photo is not None,
+                "photo_asset_id": _register_author_photo(
+                    author_question.author_photo
+                ),
             }
             for slot, author_question in enumerate(
                 question.parts or [question],
@@ -595,6 +627,30 @@ async def _emit_pack_info_to_admin(sid: str) -> None:
         {"pack": pack_admin_info},
         to=sid,
     )
+
+
+def _author_prefetch_payload() -> dict:
+    return {
+        "assets": [
+            {"asset_id": asset_id, "bytes": path.stat().st_size}
+            for asset_id, path in sorted(author_photo_assets.items())
+        ]
+    }
+
+
+async def _emit_to_active_game_clients(event: str, payload: dict) -> None:
+    for player in players_list:
+        if not player.get("online", False) or player.get("pending", False):
+            continue
+        if player.get("role") == "admin" and not _admin_record_is_authorized(player):
+            continue
+        await sio.emit(event, payload, to=player["sid"])
+
+
+async def _emit_author_prefetch_manifest() -> None:
+    payload = _author_prefetch_payload()
+    if payload["assets"]:
+        await _emit_to_active_game_clients("author_media_prefetch", payload)
 
 
 def clear_personal_question_meeting_state() -> None:
@@ -1036,7 +1092,21 @@ async def get_media(media_id: str):
     if not p.exists() or not p.is_file():
         raise HTTPException(status_code=404, detail="Медиа не найдено")
     # Inline display
-    return FileResponse(str(p))
+    return FileResponse(
+        str(p),
+        headers={"Cache-Control": "private, max-age=600, immutable"},
+    )
+
+
+@fastapi_app.get("/author-assets/{asset_id}")
+async def get_author_asset(asset_id: str):
+    path = author_photo_assets.get(asset_id)
+    if path is None or not path.is_file():
+        raise HTTPException(status_code=404, detail="Фото автора не найдено")
+    return FileResponse(
+        str(path),
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
 
 
 @fastapi_app.get("/intro/author-photo/{sector}/{slot}")
@@ -1436,6 +1506,7 @@ async def start_game(sid):
         await _emit_transition_error(sid, error)
         return
     await _apply_transition_effects(effects)
+    await _emit_author_prefetch_manifest()
 
 
 @sio.event
@@ -1586,6 +1657,7 @@ async def admin_spin(sid, data=None):
 
     spin_id = effects.spin_id
     await _apply_transition_effects(effects)
+    await _emit_round_prefetch(effects.playing_sector, spin_id)
     await asyncio.sleep(duration)
 
     try:
@@ -1840,15 +1912,86 @@ async def admin_blackbox_ended(sid, data=None):
     return {"ok": True}
 
 
-def _store_current_media_token(media) -> tuple[str, dict]:
+def _store_current_media_token(
+    media,
+    *,
+    round_key=None,
+    spin_id: Optional[int] = None,
+) -> tuple[str, dict]:
     media_id = secrets.token_urlsafe(16)
     info = create_media_token_info(
         media,
         app_state,
         expires_at=time.time() + MEDIA_TOKEN_TTL_SECONDS,
+        round_key=round_key,
+        spin_id=spin_id,
     )
     media_tokens[media_id] = info
     return media_id, info
+
+
+def _store_or_reuse_media_token(
+    media,
+    *,
+    round_key=None,
+    spin_id: Optional[int] = None,
+) -> tuple[str, dict]:
+    expected_round_key = round_key if round_key is not None else current_round_key(app_state)
+    expected_spin_id = (
+        spin_id if spin_id is not None else app_state["wheel"].get("spin_id", 0)
+    )
+    _cleanup_expired_media_tokens()
+    for media_id, info in media_tokens.items():
+        if all(
+            (
+                info.get("presentation_kind") != "author",
+                info.get("media_ref") == media.media_ref,
+                info.get("round_key") == expected_round_key,
+                info.get("spin_id") == expected_spin_id,
+                _media_token_is_current(info),
+            )
+        ):
+            return media_id, info
+    return _store_current_media_token(
+        media,
+        round_key=expected_round_key,
+        spin_id=expected_spin_id,
+    )
+
+
+def _expected_round_key(sector: int) -> Optional[tuple[int, str, int]]:
+    if loaded_pack is None:
+        return None
+    try:
+        question = loaded_pack.get_by_sector(sector)
+    except (IndexError, ValueError):
+        return None
+    return (sector, question.type.value, 0)
+
+
+def _round_prefetch_payload(sector: int, spin_id: int) -> dict:
+    round_key = _expected_round_key(sector)
+    assets = []
+    for media in media_catalog_for_round(loaded_pack, round_key).values():
+        media_id, info = _store_or_reuse_media_token(
+            media,
+            round_key=round_key,
+            spin_id=spin_id,
+        )
+        assets.append(
+            {
+                "media_id": media_id,
+                "type": info["type"],
+                "bytes": Path(info["path"]).stat().st_size,
+            }
+        )
+    return {"spin_id": spin_id, "assets": assets}
+
+
+async def _emit_round_prefetch(sector: int, spin_id: int) -> None:
+    payload = _round_prefetch_payload(sector, spin_id)
+    if payload["assets"]:
+        await _emit_to_active_game_clients("round_media_prefetch", payload)
 
 
 def _store_current_author_media_token() -> Optional[dict]:
@@ -1862,10 +2005,13 @@ def _store_current_author_media_token() -> Optional[dict]:
             info.get("presentation_kind") == "author"
             and _media_token_is_current(info)
         ):
-            return {
+            payload = {
                 "media_id": media_id,
                 **author.public_descriptor(),
             }
+            if info.get("author_photo_asset_id"):
+                payload["author_photo_asset_id"] = info["author_photo_asset_id"]
+            return payload
 
     media_id = secrets.token_urlsafe(16)
     info = create_author_media_token_info(
@@ -1873,11 +2019,17 @@ def _store_current_author_media_token() -> Optional[dict]:
         app_state,
         expires_at=time.time() + MEDIA_TOKEN_TTL_SECONDS,
     )
+    author_photo_asset_id = _author_photo_asset_id(author.path)
+    if author_photo_asset_id:
+        info["author_photo_asset_id"] = author_photo_asset_id
     media_tokens[media_id] = info
-    return {
+    payload = {
         "media_id": media_id,
         **author.public_descriptor(),
     }
+    if author_photo_asset_id:
+        payload["author_photo_asset_id"] = author_photo_asset_id
+    return payload
 
 
 def _create_current_shared_media(media_id: str, info: dict) -> dict:
@@ -1918,7 +2070,7 @@ async def admin_resolve_media(sid, data):
 
     # Create token bound to the current round context.
     _cleanup_expired_media_tokens()
-    media_id, _info = _store_current_media_token(media)
+    media_id, _info = _store_or_reuse_media_token(media)
     return {
         "ok": True,
         "media_id": media_id,
@@ -2039,7 +2191,7 @@ async def admin_share_next_media(sid, data=None):
         shared_media["has_next"] = False
         return {"ok": False, "error": "no_next_media"}
 
-    next_id, next_info = _store_current_media_token(next_media)
+    next_id, next_info = _store_or_reuse_media_token(next_media)
     previous_id = shared_media["media_id"]
     app_state["presentation"]["shared_media"] = _create_current_shared_media(
         next_id,

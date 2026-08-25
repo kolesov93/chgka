@@ -10,6 +10,7 @@ from media import (
     create_shared_media,
     current_author_media,
     current_media_catalog,
+    media_catalog_for_round,
     media_token_is_current,
     next_media_in_section,
     pause_shared_media,
@@ -17,7 +18,7 @@ from media import (
     stop_shared_media,
 )
 from questions import Media, MediaType, Question, QuestionPack, QuestionType, parse_question_pack
-from state import PHASE_QUESTION_READING, create_initial_app_state
+from state import PHASE_PRE_ROUND, PHASE_QUESTION_READING, create_initial_app_state
 
 
 SAMPLE_PACK = Path(__file__).parent.parent.parent / "fixtures" / "sample_questions"
@@ -232,6 +233,36 @@ def test_token_rejects_expiry_and_reused_round_after_new_spin():
     assert not media_token_is_current(token, pack, state, now_ts=100.0)
 
 
+def test_selected_spin_token_becomes_the_same_current_round_token():
+    pack = parse_question_pack(SAMPLE_PACK)
+    state = create_initial_app_state(phase=PHASE_PRE_ROUND)
+    state["wheel"].update(
+        {
+            "spin_id": 9,
+            "is_spinning": True,
+            "playing_sector": 2,
+        }
+    )
+    round_key = (2, "normal", 0)
+    descriptor = next(iter(media_catalog_for_round(pack, round_key).values()))
+    token = create_media_token_info(
+        descriptor,
+        state,
+        expires_at=200.0,
+        round_key=round_key,
+        spin_id=9,
+    )
+
+    assert media_token_is_current(token, pack, state, now_ts=100.0)
+
+    state["wheel"]["is_spinning"] = False
+    state["game"]["round"] = {"sector": 2, "kind": "normal"}
+    assert media_token_is_current(token, pack, state, now_ts=100.0)
+
+    state["wheel"]["spin_id"] = 10
+    assert not media_token_is_current(token, pack, state, now_ts=100.0)
+
+
 def test_shared_author_keeps_only_presentation_metadata_and_has_no_next_item():
     shared = create_shared_media(
         "author-token",
@@ -245,6 +276,7 @@ def test_shared_author_keeps_only_presentation_metadata_and_has_no_next_item():
             "author_city": "Минск",
             "author_asset": "photo",
             "has_photo": True,
+            "author_photo_asset_id": "asset-id",
         },
     )
 
@@ -253,6 +285,7 @@ def test_shared_author_keeps_only_presentation_metadata_and_has_no_next_item():
     assert shared["author_city"] == "Минск"
     assert shared["author_asset"] == "photo"
     assert shared["has_photo"] is True
+    assert shared["author_photo_asset_id"] == "asset-id"
     assert shared["has_next"] is False
 
 

@@ -11,6 +11,7 @@ from questions import Question, QuestionPack
 
 MediaScope = Literal["round", "part"]
 PlaybackState = Literal["stopped", "playing", "paused"]
+RoundMediaKey = tuple[int, str, int]
 
 
 @dataclass(frozen=True)
@@ -109,12 +110,11 @@ def _add_question_media(
         catalog[descriptor.media_ref] = descriptor
 
 
-def current_media_catalog(
+def media_catalog_for_round(
     pack: Optional[QuestionPack],
-    state: dict,
+    key: Optional[RoundMediaKey],
 ) -> dict[str, CurrentMedia]:
-    """Return the exact media references selectable in the active round/part."""
-    key = current_round_key(state)
+    """Return the exact media references selectable for one explicit round key."""
     if pack is None or key is None:
         return {}
 
@@ -146,6 +146,14 @@ def current_media_catalog(
 
     _add_question_media(catalog, question, scope="round")
     return catalog
+
+
+def current_media_catalog(
+    pack: Optional[QuestionPack],
+    state: dict,
+) -> dict[str, CurrentMedia]:
+    """Return the exact media references selectable in the active round/part."""
+    return media_catalog_for_round(pack, current_round_key(state))
 
 
 def current_author_media(
@@ -216,13 +224,15 @@ def create_media_token_info(
     state: dict,
     *,
     expires_at: float,
+    round_key: Optional[RoundMediaKey] = None,
+    spin_id: Optional[int] = None,
 ) -> dict:
     """Create the server-side record stored behind an opaque media token."""
     return {
         "path": str(media.path),
         "type": media.type,
-        "round_key": current_round_key(state),
-        "spin_id": state["wheel"].get("spin_id", 0),
+        "round_key": round_key if round_key is not None else current_round_key(state),
+        "spin_id": spin_id if spin_id is not None else state["wheel"].get("spin_id", 0),
         "scope": media.scope,
         "section": media.section,
         "source_section": media.source_section,
@@ -269,8 +279,23 @@ def media_token_is_current(
     """Validate expiry plus every current-round identity field of a token."""
     if not allow_expired and info.get("expires_at", 0) <= now_ts:
         return False
-    if info.get("round_key") != current_round_key(state):
-        return False
+    token_round_key = info.get("round_key")
+    active_round_key = current_round_key(state)
+    if token_round_key != active_round_key:
+        wheel = state["wheel"]
+        is_selected_spin_prefetch = all(
+            (
+                info.get("presentation_kind") != "author",
+                wheel.get("is_spinning") is True,
+                info.get("spin_id") == wheel.get("spin_id"),
+                isinstance(token_round_key, tuple),
+                len(token_round_key) == 3,
+                token_round_key[0] == wheel.get("playing_sector"),
+            )
+        )
+        if not is_selected_spin_prefetch:
+            return False
+        active_round_key = token_round_key
     if info.get("spin_id") != state["wheel"].get("spin_id", 0):
         return False
 
@@ -297,7 +322,7 @@ def media_token_is_current(
         )
 
     media_ref = info.get("media_ref")
-    media = current_media_catalog(pack, state).get(media_ref)
+    media = media_catalog_for_round(pack, active_round_key).get(media_ref)
     if media is None:
         return False
 
@@ -336,6 +361,8 @@ def create_shared_media(media_id: str, info: dict, *, has_next: bool = False) ->
                 "has_photo": bool(info.get("has_photo")),
             }
         )
+        if info.get("author_photo_asset_id"):
+            shared["author_photo_asset_id"] = info["author_photo_asset_id"]
     return shared
 
 

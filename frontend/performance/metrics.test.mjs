@@ -56,6 +56,11 @@ function sample(value) {
       ws_sent_bytes: value,
     },
     cache: { warm_transfer_bytes: value, reuse_ratio: value / 100 },
+    prefetch: {
+      round_ready_ratio_at_spin_end: value / 100,
+      round_ready_ratio: value / 100,
+      round_elapsed_ms: value,
+    },
     spin: {
       fps: value,
       p95_frame_gap_ms: value,

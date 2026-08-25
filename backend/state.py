@@ -201,6 +201,7 @@ class SharedMediaState(_RequiredSharedMediaState, total=False):
     author_city: Optional[str]
     author_asset: Literal["photo", "fallback", "sector13"]
     has_photo: bool
+    author_photo_asset_id: Optional[str]
 
 
 class _RequiredPublicSharedMediaState(TypedDict):
@@ -224,6 +225,7 @@ class PublicSharedMediaState(_RequiredPublicSharedMediaState, total=False):
     author_city: Optional[str]
     author_asset: Literal["photo", "fallback", "sector13"]
     has_photo: bool
+    author_photo_asset_id: Optional[str]
 
 
 class GameProgressState(TypedDict):
@@ -309,6 +311,7 @@ class IntroAuthorState(TypedDict):
     name: str
     city: Optional[str]
     has_photo: bool
+    photo_asset_id: Optional[str]
 
 
 class PublicIntroState(IntroState):
@@ -540,6 +543,10 @@ def public_game_state(
                     "has_photo": bool(internal_media.get("has_photo")),
                 }
             )
+            if internal_media.get("author_photo_asset_id"):
+                shared_media["author_photo_asset_id"] = internal_media[
+                    "author_photo_asset_id"
+                ]
     internal_blackbox = state["presentation"].get("blackbox")
     blackbox: Optional[PublicBlackboxState] = None
     if internal_blackbox is not None:

@@ -248,7 +248,17 @@ async function stopServices(services) {
 }
 
 function pageProbe() {
-  const state = { active: null, longTasks: [] };
+  const state = {
+    active: null,
+    longTasks: [],
+    prefetch: { author: null, round: null },
+  };
+  window.addEventListener('chgka:media-prefetch', (event) => {
+    const detail = event.detail;
+    if (detail?.kind === 'author' || detail?.kind === 'round') {
+      state.prefetch[detail.kind] = structuredClone(detail);
+    }
+  });
   try {
     const observer = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
@@ -281,7 +291,11 @@ function pageProbe() {
         ...state.active,
         end_ms: performance.now(),
         long_tasks: state.longTasks.slice(),
+        prefetch: structuredClone(state.prefetch),
       };
+    },
+    prefetchSnapshot() {
+      return structuredClone(state.prefetch);
     },
   };
 }
@@ -310,6 +324,7 @@ function normalizedResourcePath(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
     if (/^\/media\/[^/]+$/.test(parsed.pathname)) return '/media/<token>';
+    if (/^\/author-assets\/[^/]+$/.test(parsed.pathname)) return '/author-assets/<hash>';
     return `${parsed.pathname}${parsed.search}`;
   } catch {
     return rawUrl;
@@ -503,7 +518,9 @@ async function resourceTiming(page) {
           const parsed = new URL(entry.name);
           resourcePath = /^\/media\/[^/]+$/.test(parsed.pathname)
             ? '/media/<token>'
-            : `${parsed.pathname}${parsed.search}`;
+            : /^\/author-assets\/[^/]+$/.test(parsed.pathname)
+              ? '/author-assets/<hash>'
+              : `${parsed.pathname}${parsed.search}`;
         } catch {
           // Keep the original name in diagnostics.
         }
@@ -614,6 +631,14 @@ async function runScenario(browser, services, profile, sampleIndex, deviceScaleF
     // media delivery in the constrained-network profile.
     await waitForVisibleImages(admin, 3);
     const questionReadyMs = round(performance.now() - spinStartedAt);
+    const finalPrefetch = await player.evaluate(
+      () => window.__chgkaBenchmark.prefetchSnapshot(),
+    );
+    const roundAtSpinEnd = spinWindow?.prefetch?.round;
+    const roundFinal = finalPrefetch?.round;
+    const readyRatio = (snapshot) => (
+      snapshot?.total > 0 ? snapshot.ready / snapshot.total : 1
+    );
 
     const beforeReload = playerNetwork.snapshot();
     const reconnectMs = await measure(
@@ -653,6 +678,18 @@ async function runScenario(browser, services, profile, sampleIndex, deviceScaleF
       cache: {
         ...cache,
         reuse_ratio: round(cache.reuse_ratio, 4),
+      },
+      prefetch: {
+        author_total: finalPrefetch?.author?.total ?? 0,
+        author_ready: finalPrefetch?.author?.ready ?? 0,
+        author_status: finalPrefetch?.author?.status ?? null,
+        round_total: roundFinal?.total ?? 0,
+        round_ready_at_spin_end: roundAtSpinEnd?.ready ?? 0,
+        round_ready: roundFinal?.ready ?? 0,
+        round_failed: roundFinal?.failed ?? 0,
+        round_ready_ratio_at_spin_end: round(readyRatio(roundAtSpinEnd), 4),
+        round_ready_ratio: round(readyRatio(roundFinal), 4),
+        round_elapsed_ms: round(roundFinal?.elapsed_ms ?? null),
       },
       spin,
       table_images: {

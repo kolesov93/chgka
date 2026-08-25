@@ -12,6 +12,12 @@ import {
   saveAdminToken,
 } from '../session';
 import { responseMessage } from '../uiText';
+import {
+  resetMediaPrefetch,
+  startAuthorMediaPrefetch,
+  startRoundMediaPrefetch,
+  stopAuthorMediaPrefetch,
+} from '../mediaPrefetch';
 
 export function useGameSession(entrypoint) {
   const [gameState, setGameState] = useState(null);
@@ -144,6 +150,7 @@ export function useGameSession(entrypoint) {
         setGameState(newState);
         return;
       }
+      if (newState.phase !== 'INTRO') stopAuthorMediaPrefetch();
       const intro = newState.intro
         ? { ...newState.intro, received_at_ms: Date.now() }
         : null;
@@ -251,6 +258,7 @@ export function useGameSession(entrypoint) {
     }
 
     function onSessionEnded(data) {
+      resetMediaPrefetch();
       const ended = clearEndedMeetingSession(localStorage, data);
       setGameState(null);
       setMyRole(ended.role);
@@ -278,6 +286,14 @@ export function useGameSession(entrypoint) {
       setAdminQuestion(data || null);
     }
 
+    function onAuthorMediaPrefetch(data) {
+      void startAuthorMediaPrefetch(data?.assets);
+    }
+
+    function onRoundMediaPrefetch(data) {
+      void startRoundMediaPrefetch(data?.spin_id, data?.assets);
+    }
+
     function onPersonalQuestionsUpdate(data) {
       setPersonalQuestions(data || null);
     }
@@ -299,6 +315,8 @@ export function useGameSession(entrypoint) {
     socket.on('admin_notification', addNotification);
     socket.on('pack_info', onPackInfo);
     socket.on('admin_question', onAdminQuestion);
+    socket.on('author_media_prefetch', onAuthorMediaPrefetch);
+    socket.on('round_media_prefetch', onRoundMediaPrefetch);
     socket.on('personal_questions_update', onPersonalQuestionsUpdate);
     socket.on('admin_game_mode_update', onAdminGameModeUpdate);
     socket.on('admin_award_update', onAdminAwardUpdate);
@@ -321,6 +339,8 @@ export function useGameSession(entrypoint) {
       socket.off('admin_notification', addNotification);
       socket.off('pack_info', onPackInfo);
       socket.off('admin_question', onAdminQuestion);
+      socket.off('author_media_prefetch', onAuthorMediaPrefetch);
+      socket.off('round_media_prefetch', onRoundMediaPrefetch);
       socket.off('personal_questions_update', onPersonalQuestionsUpdate);
       socket.off('admin_game_mode_update', onAdminGameModeUpdate);
       socket.off('admin_award_update', onAdminAwardUpdate);
@@ -328,6 +348,7 @@ export function useGameSession(entrypoint) {
   }, [addNotification, entrypoint, expireAdminSession]);
 
   const logout = useCallback(() => {
+    resetMediaPrefetch();
     socket.emit('leave_game');
     localStorage.removeItem(ADMIN_TOKEN_KEY);
     localStorage.removeItem(PLAYER_TOKEN_KEY);
