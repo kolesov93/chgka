@@ -2,8 +2,8 @@
 
 - Snapshot date: 2026-08-25
 - Latest completed task: `docs/tasks/0038-pack-studio.md`.
-- Current branch: `task/media-prefetch`, stacked on
-  `task/optimize-sample-pack-media`, `task/responsive-table-assets`,
+- Current branch: `task/performance-hardening`, stacked on
+  `task/media-prefetch`, `task/optimize-sample-pack-media`, `task/responsive-table-assets`,
   `task/static-asset-delivery` and the still-unmerged `task/performance-baseline`
   from local `main` after Pack Studio closure.
 - Status: the first practical-release milestone, its UX/layout follow-ups,
@@ -14,13 +14,34 @@
   built-in static delivery. Task 0041 then serves responsive table variants;
   task 0042 applies the already reviewed Pack Studio recommendations to the
   repository fixture. Task 0043 adds bounded author prefetch during intro and
-  exact selected-round prefetch during spin. Implementation commits `bf95062`,
-  `30d68cd`, `d9fc325` and one combined 0039–0043 smoke are ready for user
-  acceptance before the stacked merges.
+  exact selected-round prefetch during spin. Task 0044 runs the benchmark on
+  exact production images, enables text gzip, prioritizes the next-screen
+  table, adds long-state/AV audits and gives Pack Studio a warning-only output
+  budget. One combined 0039–0044 smoke is ready for user acceptance before the
+  stacked merges.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
 ## Repository checkpoint
+
+- Task 0044 builds the exact production containers for every benchmark sample
+  and records protocol, encoding, cache, Range and body-transfer facts. Text
+  gzip reduces the representative weak-network HTTP total from `4.15` to
+  `3.69 MiB`, while JS/CSS transfer falls from about `605/75` to `180/14 KiB`.
+  After intro slide 00, responsive table prefetch runs before author photos;
+  a five-second intro pause reduces the remaining table transition from about
+  `8.8` to `4.1 s` at 1 Mbit/s without blocking immediate skip. A worst-state
+  audit (`6:5`, 11 used sectors, 50 live-log rows) stays bounded at `4447 B`;
+  the final CPU×4/1-Mbit/s pass has player p95 receive→two-paints `31.7 ms`
+  and host p95 `80.4 ms`. Exact sector-03 MP3 and sector-06 MP4 journeys are
+  ready by spin end, reuse Range cache with zero repeated body bytes, and reach
+  `playing` in `164/154 ms` on that profile. No additional runtime cache or
+  state abstraction is justified. Pack Studio now continuously displays the
+  selected output's bytes, largest file and 1-Mbit/s estimate, warning above
+  1 MiB per asset or 10 MiB total without blocking a reviewed original. Clean
+  verification passes 324 backend tests, 27 frontend test-files, pack
+  validation, both builds and the combined production audit without browser
+  errors. VPS was not touched; exact acceptance steps are in task 0044.
 
 - Task 0043 gives all real author photos stable SHA-256 URLs with immutable
   browser caching. Their concurrency-two queue starts only after the intro

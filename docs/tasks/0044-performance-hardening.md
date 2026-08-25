@@ -104,8 +104,9 @@ runtime-изменения только там, где baseline подтверж
 
 ## Критерии готовности
 
-- [ ] Benchmark использует production images/Nginx и записывает transport headers.
-- [ ] JS/CSS сжаты в production либо доказано, что изменение не требуется.
+- [x] Benchmark использует production images/Nginx и записывает transport headers.
+- [x] JS/CSS сжаты production Nginx: в weak-network sample JS/CSS transfer
+  `604946/74534 → 179586/14476 B`, полный HTTP `4.15 → 3.69 MiB`.
 - [x] Intro table preload измерен для immediate/dwell и не блокирует flow:
   immediate `8754 ms`, после `5000 ms` dwell — `4065 ms`; очередь авторов
   не конкурирует с ещё загружающимся столом.
@@ -119,9 +120,78 @@ runtime-изменения только там, где baseline подтверж
 - [x] Pack Studio показывает warning-only selected-output budget: общий размер,
   время при 1 Мбит/с, самый тяжёлый файл и пороги `1/10 MiB`; live UI и
   пересчёт после решения проверены на отдельном временном output.
-- [ ] Backend/frontend/Pack Studio tests, builds и clean benchmarks проходят.
-- [ ] Один точный combined smoke записан здесь и выведен пользователю.
+- [x] Backend/frontend/Pack Studio tests, builds и clean benchmarks проходят.
+- [x] Один точный combined smoke записан здесь и выведен пользователю.
 
 ## Smoke checklist
 
-Будет зафиксирован после реализации и clean benchmark.
+Этот smoke заменяет отдельные непройденные smoke tasks 0039–0043.
+
+1. Запустить обычное локальное приложение из корня:
+
+   ```bash
+   docker compose up --build -d
+   docker compose ps
+   ```
+
+   Оба сервиса должны быть `Up`. Открыть ведущего на
+   `http://localhost:5173/admin`, игрока — на
+   `http://localhost:5173/play`; пароль development-ведущего — `admin123`.
+
+2. Войти обоими клиентами, принять игрока и начать игру. На стартовом intro
+   слайде подождать 5–10 секунд, затем нажать `Перейти к игре`. Проверить:
+
+   - кнопка не блокируется фоновой загрузкой, стол появляется без пустого
+     состояния и остаётся резким при обычной ширине окна;
+   - после обновления страницы игрока стол и уже виденные статические assets
+     снова появляются без заметной последовательной перезагрузки;
+   - ошибок в browser console нет.
+
+3. Принудительно выбрать сектор 02. После вращения проверить плавность волчка
+   и то, что фото автора и три question images уже отображаются, включая
+   мелкие детали; показ фото автора игрокам по-прежнему содержит имя и город.
+
+4. Через `Восстановление игры → Сбросить до интро` вернуться к intro,
+   перейти к столу и принудительно выбрать сектор 03. Нажать audio-placeholder,
+   `Показать игрокам`, затем `Воспроизвести`: звук должен начаться у ведущего и
+   игрока без длинной паузы. Тем же способом после ещё одного сброса проверить
+   video сектора 06: preview, показ, воспроизведение и остановка работают.
+
+5. Остановить игровые контейнеры и проверить Pack Studio на отдельном временном
+   output (исходный pack не меняется):
+
+   ```bash
+   docker compose down
+   python3 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install -r backend/requirements-tools.txt
+   smoke_root="$(mktemp -d /tmp/chgka-pack-studio-smoke-XXXXXX)"
+   ./pack-studio \
+     --source "$(pwd)/fixtures/sample_questions" \
+     --output "$smoke_root/output"
+   ```
+
+   В карточке `Текущий output` должны быть общий размер, оценка при 1 Мбит/с,
+   самый тяжёлый файл и зелёный статус. Выбрать любой кандидат: прогресс и
+   budget пересчитываются, сборка остаётся доступной после всех решений.
+   Закрыть Studio через `Ctrl+C`; временный `$smoke_root` можно удалить.
+
+6. Итог:
+
+   ```bash
+   git status --short
+   ```
+
+   Рабочее дерево должно быть пустым; `performance-results/` игнорируется Git.
+
+## Финальная автоматическая проверка
+
+- `python3 -W error -m pytest -p no:cacheprovider -q` — `324 passed`.
+- `npm test` — `27` test-files; root и `/chgka/` builds успешны.
+- Sample pack: `13` questions, `19` authors, `9` media.
+- Clean production report `performance-hardening-final.json` снят с `cfd7e58`:
+  `working_tree_dirty=false`, combined CPU×4/1-Mbit/s, intro dwell 5 s,
+  long-game + AV; browser errors `0`, spin `59.45 FPS`, long tasks `0`, warm
+  transfer `0 B`, table/round prefetch ready, AV repeated body `0 B`.
+- Временные benchmark containers/network/SQLite и Pack Studio server/output
+  удалены; VPS не использовался.

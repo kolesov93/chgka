@@ -190,6 +190,13 @@ matches. Source `.git` metadata and an old Studio marker are deliberately not
 hashed or copied into deploy-output. Pillow is therefore a local/CI tools
 dependency, not a production backend dependency.
 
+Every Studio response also projects a warning-only budget for the bytes that
+are currently present in output: decided candidate/original bytes plus original
+bytes for pending images. The UI shows total image size, the largest selected
+asset and sequential transfer time at 1 Mbit/s. A selected file above 1 MiB or
+the selected image set above 10 MiB is highlighted but never changes review or
+build eligibility; visual correctness can still justify an original.
+
 The repository `fixtures/sample_questions` pack contains the user's reviewed
 Pack Studio recommendations as ordinary source images, not as a Studio output
 directory: its 12 author photos use the selected compact JPEGs, while its five
@@ -207,6 +214,12 @@ release variable. Container Nginx gives only those versioned public URLs and
 Vite's content-hashed `/assets/` a one-year `immutable` policy; unversioned
 public URLs remain `no-cache`, and HTML is never made immutable. Vite Preview
 mirrors this policy for reproducible benchmark comparisons.
+
+Production Nginx gzip-compresses textual JS/CSS/JSON/XML/SVG responses while
+leaving images, audio and video byte-identical. The local performance harness
+builds and runs these exact production backend/frontend images, records
+protocol/encoding/cache headers and cleans its isolated containers, network
+and SQLite directory after every sample.
 
 The two 2000×2000 table PNGs are stored as pixel-identical lossless WebP. Each
 state additionally has lossless `800`, `1200` and `1600` px variants. The
@@ -239,7 +252,15 @@ The parser recognizes images, audio, and video. Each Markdown occurrence receive
 
 Author photos are deliberately separate from managed question media. Every real pack photo is registered by SHA-256 at pack load; the flat intro snapshot exposes only the current sector's ordered author cards with sector, slot, name, city, `has_photo` and optional content ID, while filesystem paths remain in `QuestionPack`. `GET /author-assets/{sha256}` serves registered photos with a one-year immutable policy because every admitted client may already see them in intro. The legacy slide-bound `GET /intro/author-photo/{sector}/{slot}` remains a guarded fallback. Normal questions have slot 1; blitz variants map slots 1–3 to their nested parts. Missing/failed photos independently use the static generated fallback. The special sector 13 never requests an author photo.
 
-After the start slide is fully loaded, each active admitted browser consumes an author-photo manifest with concurrency two. The queue never gates intro controls and is aborted when the client leaves intro or selected-round media becomes urgent. A later intro/author presentation uses the same content-addressed URL and the ordinary HTTP cache; an abort, eviction or failed fetch simply falls back to normal image loading.
+After the start slide is fully loaded, each active admitted browser first asks
+the browser to fetch the one responsive table candidate appropriate for its
+viewport/DPR. Only after that request settles does it consume the author-photo
+manifest with concurrency two. Neither queue gates intro controls; the author
+queue is aborted when the client leaves intro or selected-round media becomes
+urgent, while an in-flight table request may finish for the immediately next
+screen. A later table/intro/author presentation uses the same stable URL and
+ordinary HTTP cache; an abort, eviction or failed fetch simply falls back to
+normal image loading.
 
 Question-reading author cards reuse the managed presentation boundary without entering the ordinary attachment catalog. On every admin-only `admin_question` emitted in `QUESTION_READING`, the backend pre-resolves one special `presentation_kind: author` token for the exact normal question or current blitz/superblitz part. The token is bound to the round key, spin generation, question UUID, scope, author metadata, optional pack photo and expiry. It is absent outside reading, cannot be selected through `admin_resolve_media`, and is never reachable through `Следующее медиа`.
 
