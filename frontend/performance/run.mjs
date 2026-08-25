@@ -518,6 +518,7 @@ function emptyNetworkCounters() {
     by_resource_type: {},
     by_url: {},
     response_metadata: {},
+    response_events: [],
   };
 }
 
@@ -529,8 +530,10 @@ function payloadBytes(frame) {
 function normalizedResourcePath(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
-    if (/^\/media\/[^/]+$/.test(parsed.pathname)) return '/media/<token>';
-    if (/^\/author-assets\/[^/]+$/.test(parsed.pathname)) return '/author-assets/<hash>';
+    if (/^\/(?:[^/]+\/)?media\/[^/]+$/.test(parsed.pathname)) return '/media/<token>';
+    if (/^\/(?:[^/]+\/)?author-assets\/[^/]+$/.test(parsed.pathname)) {
+      return '/author-assets/<hash>';
+    }
     return `${parsed.pathname}${parsed.search}`;
   } catch {
     return rawUrl;
@@ -546,6 +549,9 @@ function attachNetworkRecorder(cdp) {
       url: event.request.url,
       cached: false,
       status: null,
+      range: Object.entries(event.request.headers || {}).find(
+        ([name]) => name.toLowerCase() === 'range',
+      )?.[1] || null,
     });
   });
   cdp.on('Network.requestServedFromCache', (event) => {
@@ -570,16 +576,36 @@ function attachNetworkRecorder(cdp) {
       );
       counters.response_metadata[resourcePath] ||= {
         protocols: [],
+        statuses: [],
         content_encodings: [],
         cache_controls: [],
         content_types: [],
+        accept_ranges: [],
+        content_ranges: [],
+        request_ranges: [],
       };
       const metadata = counters.response_metadata[resourcePath];
+      const responseEvent = {
+        url: resourcePath,
+        protocol: event.response.protocol || null,
+        status: event.response.status || null,
+        content_encoding: headers['content-encoding'] || null,
+        cache_control: headers['cache-control'] || null,
+        content_type: headers['content-type'] || null,
+        accept_ranges: headers['accept-ranges'] || null,
+        content_range: headers['content-range'] || null,
+        request_range: request.range,
+      };
+      counters.response_events.push(responseEvent);
       for (const [key, value] of [
         ['protocols', event.response.protocol],
+        ['statuses', event.response.status],
         ['content_encodings', headers['content-encoding']],
         ['cache_controls', headers['cache-control']],
         ['content_types', headers['content-type']],
+        ['accept_ranges', headers['accept-ranges']],
+        ['content_ranges', headers['content-range']],
+        ['request_ranges', request.range],
       ]) {
         if (value && !metadata[key].includes(value)) metadata[key].push(value);
       }
@@ -623,17 +649,74 @@ function attachNetworkRecorder(cdp) {
 function subtractNetwork(after, before) {
   const difference = emptyNetworkCounters();
   for (const key of Object.keys(difference).filter((key) => (
-    !['by_resource_type', 'by_url', 'response_metadata'].includes(key)
+    !['by_resource_type', 'by_url', 'response_metadata', 'response_events'].includes(key)
   ))) {
     difference[key] = Math.max(0, (after[key] || 0) - (before[key] || 0));
   }
+  for (const mapName of ['by_resource_type', 'by_url']) {
+    for (const [name, values] of Object.entries(after[mapName] || {})) {
+      const previous = before[mapName]?.[name] || {};
+      const requests = Math.max(0, (values.requests || 0) - (previous.requests || 0));
+      const encodedBytes = Math.max(
+        0,
+        (values.encoded_bytes || 0) - (previous.encoded_bytes || 0),
+      );
+      if (requests > 0 || encodedBytes > 0) {
+        difference[mapName][name] = {
+          requests,
+          encoded_bytes: encodedBytes,
+        };
+      }
+    }
+  }
+  const previousEvents = new Map();
+  for (const event of before.response_events || []) {
+    const key = JSON.stringify(event);
+    previousEvents.set(key, (previousEvents.get(key) || 0) + 1);
+  }
+  for (const event of after.response_events || []) {
+    const key = JSON.stringify(event);
+    const remaining = previousEvents.get(key) || 0;
+    if (remaining > 0) {
+      previousEvents.set(key, remaining - 1);
+      continue;
+    }
+    difference.response_events.push(structuredClone(event));
+    difference.response_metadata[event.url] ||= {
+      protocols: [],
+      statuses: [],
+      content_encodings: [],
+      cache_controls: [],
+      content_types: [],
+      accept_ranges: [],
+      content_ranges: [],
+      request_ranges: [],
+    };
+    const metadata = difference.response_metadata[event.url];
+    for (const [field, value] of [
+      ['protocols', event.protocol],
+      ['statuses', event.status],
+      ['content_encodings', event.content_encoding],
+      ['cache_controls', event.cache_control],
+      ['content_types', event.content_type],
+      ['accept_ranges', event.accept_ranges],
+      ['content_ranges', event.content_range],
+      ['request_ranges', event.request_range],
+    ]) {
+      if (value !== null && !metadata[field].includes(value)) metadata[field].push(value);
+    }
+  }
+  difference.largest_resources = Object.entries(difference.by_url)
+    .map(([url, values]) => ({ url, ...values }))
+    .sort((leftValue, rightValue) => rightValue.encoded_bytes - leftValue.encoded_bytes)
+    .slice(0, 12);
   return difference;
 }
 
 function addNetwork(left, right) {
   const combined = emptyNetworkCounters();
   for (const key of Object.keys(combined).filter((key) => (
-    !['by_resource_type', 'by_url', 'response_metadata'].includes(key)
+    !['by_resource_type', 'by_url', 'response_metadata', 'response_events'].includes(key)
   ))) {
     combined[key] = (left[key] || 0) + (right[key] || 0);
   }
@@ -655,9 +738,13 @@ function addNetwork(left, right) {
     for (const [url, values] of Object.entries(source)) {
       combined.response_metadata[url] ||= {
         protocols: [],
+        statuses: [],
         content_encodings: [],
         cache_controls: [],
         content_types: [],
+        accept_ranges: [],
+        content_ranges: [],
+        request_ranges: [],
       };
       for (const key of Object.keys(combined.response_metadata[url])) {
         for (const value of values[key] || []) {
@@ -668,6 +755,10 @@ function addNetwork(left, right) {
       }
     }
   }
+  combined.response_events = [
+    ...(left.response_events || []),
+    ...(right.response_events || []),
+  ].map((event) => structuredClone(event));
   combined.largest_resources = Object.entries(combined.by_url)
     .map(([url, values]) => ({ url, ...values }))
     .sort((leftValue, rightValue) => rightValue.encoded_bytes - leftValue.encoded_bytes)
@@ -914,6 +1005,135 @@ async function runLongGameAudit(admin, player, adminNetwork, playerNetwork) {
   };
 }
 
+async function resetToPlayableTable(admin, player) {
+  const recoveryToggle = admin.getByRole('button', { name: /Восстановление игры/ });
+  const recoveryPanel = recoveryToggle.locator('..');
+  const resetButton = recoveryPanel.getByRole('button', {
+    name: 'Сбросить до интро',
+    exact: true,
+  });
+  if (!await resetButton.isVisible()) await recoveryToggle.click();
+  await resetButton.click();
+  await Promise.all([
+    admin.getByRole('button', { name: 'Перейти к игре', exact: true }).waitFor(),
+    waitForLoadedImage(player, 'Стартовый слайд'),
+  ]);
+  await admin.getByRole('button', { name: 'Перейти к игре', exact: true }).click();
+  await Promise.all([waitForTable(admin), waitForTable(player)]);
+}
+
+function mediaTransfer(network) {
+  const media = network.by_url['/media/<token>'] || { requests: 0, encoded_bytes: 0 };
+  return {
+    requests: media.requests,
+    encoded_bytes: media.encoded_bytes,
+    metadata: network.response_metadata['/media/<token>'] || null,
+  };
+}
+
+async function runOneMediaAudit({
+  admin,
+  player,
+  adminNetwork,
+  playerNetwork,
+  sector,
+  type,
+}) {
+  await resetToPlayableTable(admin, player);
+  const networkBeforeSpin = addNetwork(adminNetwork.snapshot(), playerNetwork.snapshot());
+  await admin.getByRole('button', { name: String(sector), exact: true }).first().click();
+  await admin.getByText('Фаза: Чтение вопроса', { exact: true }).waitFor({ timeout: 45_000 });
+  const [adminPrefetch, playerPrefetch] = await Promise.all([
+    admin.evaluate(() => window.__chgkaBenchmark.prefetchSnapshot()),
+    player.evaluate(() => window.__chgkaBenchmark.prefetchSnapshot()),
+  ]);
+
+  const mediaPlaceholder = admin.locator('.media-placeholder[data-media-ref]').first();
+  await mediaPlaceholder.click();
+  const adminPreview = admin.locator(`${type}[controls]`).first();
+  await adminPreview.waitFor({ state: 'visible' });
+  await adminPreview.evaluate((element) => {
+    if (element.readyState >= 1) return;
+    return new Promise((resolve, reject) => {
+      element.addEventListener('loadedmetadata', resolve, { once: true });
+      element.addEventListener('error', () => reject(new Error('Не загрузились metadata')), {
+        once: true,
+      });
+    });
+  });
+  const afterPreview = addNetwork(adminNetwork.snapshot(), playerNetwork.snapshot());
+  const spinAndPreviewNetwork = subtractNetwork(afterPreview, networkBeforeSpin);
+
+  const beforeShare = afterPreview;
+  await admin.getByRole('button', { name: 'Показать игрокам', exact: true }).click();
+  const playerMedia = player.locator(type).first();
+  await playerMedia.waitFor({ state: type === 'audio' ? 'attached' : 'visible' });
+  await playerMedia.evaluate((element) => {
+    if (element.readyState >= 1) return;
+    return new Promise((resolve, reject) => {
+      element.addEventListener('loadedmetadata', resolve, { once: true });
+      element.addEventListener('error', () => reject(new Error('Не загрузились shared metadata')), {
+        once: true,
+      });
+    });
+  });
+  const afterShare = addNetwork(adminNetwork.snapshot(), playerNetwork.snapshot());
+  const shareNetwork = subtractNetwork(afterShare, beforeShare);
+
+  // A user gesture makes the remote play command deterministic under the same
+  // autoplay policy a real player faces after interacting with the page.
+  await player.locator('body').click({ position: { x: 4, y: 4 } });
+  const playStartedAt = performance.now();
+  await admin.getByRole('button', { name: 'Воспроизвести', exact: true }).click();
+  await player.waitForFunction((selector) => {
+    const element = document.querySelector(selector);
+    return element && !element.paused && element.readyState >= 2;
+  }, type);
+  const playToPlayingMs = round(performance.now() - playStartedAt);
+  const afterPlaying = addNetwork(adminNetwork.snapshot(), playerNetwork.snapshot());
+  const playbackNetwork = subtractNetwork(afterPlaying, afterShare);
+
+  return {
+    sector,
+    type,
+    bytes: Number(adminPrefetch?.round?.total_bytes) || null,
+    prefetch_ready_at_spin_end: {
+      admin: adminPrefetch?.round?.ready ?? 0,
+      admin_total: adminPrefetch?.round?.total ?? 0,
+      player: playerPrefetch?.round?.ready ?? 0,
+      player_total: playerPrefetch?.round?.total ?? 0,
+    },
+    spin_and_admin_preview: mediaTransfer(spinAndPreviewNetwork),
+    share: mediaTransfer(shareNetwork),
+    playback: mediaTransfer(playbackNetwork),
+    repeated_body_bytes: (
+      mediaTransfer(shareNetwork).encoded_bytes
+      + mediaTransfer(playbackNetwork).encoded_bytes
+    ),
+    play_to_playing_ms: playToPlayingMs,
+  };
+}
+
+async function runAvAudit(admin, player, adminNetwork, playerNetwork) {
+  const audio = await runOneMediaAudit({
+    admin,
+    player,
+    adminNetwork,
+    playerNetwork,
+    sector: 3,
+    type: 'audio',
+  });
+  const video = await runOneMediaAudit({
+    admin,
+    player,
+    adminNetwork,
+    playerNetwork,
+    sector: 6,
+    type: 'video',
+  });
+  return { audio, video };
+}
+
 async function runScenario(
   browser,
   services,
@@ -1050,6 +1270,9 @@ async function runScenario(
     const longGame = audit === 'long-game' || audit === 'all'
       ? await runLongGameAudit(admin, player, adminNetwork, playerNetwork)
       : null;
+    const av = audit === 'av' || audit === 'all'
+      ? await runAvAudit(admin, player, adminNetwork, playerNetwork)
+      : null;
 
     if (browserErrors.some((message) => !message.includes('net::ERR_ABORTED'))) {
       throw new Error(`Ошибки browser runtime:\n${browserErrors.join('\n')}`);
@@ -1094,6 +1317,7 @@ async function runScenario(
       },
       browser_errors: browserErrors,
       ...(longGame ? { long_game: longGame } : {}),
+      ...(av ? { av } : {}),
     };
   } finally {
     await Promise.all([adminContext.close(), playerContext.close()]);
@@ -1123,6 +1347,13 @@ function printSummary(profileName, summary) {
       + `player p95 ${summary.long_game.player_p95_update_to_paint_ms} ms`,
     );
   }
+  if (summary.av) {
+    console.log(
+      `  AV: audio ${summary.av.audio_play_to_playing_ms} ms; `
+      + `video ${summary.av.video_play_to_playing_ms} ms; `
+      + `repeated body ${summary.av.repeated_body_bytes} B`,
+    );
+  }
 }
 
 function addAuditSummary(summary, samples) {
@@ -1140,6 +1371,22 @@ function addAuditSummary(summary, samples) {
       )),
       websocket_received_bytes: round(median(
         longGames.map((audit) => audit.websocket.received_bytes),
+      )),
+    };
+  }
+  const avAudits = samples.map((sample) => sample.av).filter(Boolean);
+  if (avAudits.length > 0) {
+    summary.av = {
+      audio_play_to_playing_ms: round(median(
+        avAudits.map((audit) => audit.audio.play_to_playing_ms),
+      )),
+      video_play_to_playing_ms: round(median(
+        avAudits.map((audit) => audit.video.play_to_playing_ms),
+      )),
+      repeated_body_bytes: round(median(
+        avAudits.map((audit) => (
+          audit.audio.repeated_body_bytes + audit.video.repeated_body_bytes
+        )),
       )),
     };
   }

@@ -112,7 +112,10 @@ runtime-изменения только там, где baseline подтверж
 - [x] Worst-legal-state audit доказывает bounded payload/render: финальный
   public payload `4447 B`; p95 receive→two-paints `33.5 ms` у ведущего и
   `32.3 ms` у игрока в baseline. Runtime fix не требуется.
-- [ ] Audio/video journeys доказывают reuse и измеряют Play → playing.
+- [x] Audio/video journeys доказывают reuse и измеряют Play → playing. На
+  `1 Mbit/s` fixture MP3/MP4 готовы у обоих клиентов до конца spin; share/play
+  переносят `0 B` повторного body, `Play → playing` — `121.9/126.2 ms`.
+  Дополнительный Blob/runtime слой не требуется.
 - [ ] Pack Studio показывает warning-only selected-output budget.
 - [ ] Backend/frontend/Pack Studio tests, builds и clean benchmarks проходят.
 - [ ] Один точный combined smoke записан здесь и выведен пользователю.
