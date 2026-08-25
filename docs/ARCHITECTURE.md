@@ -219,8 +219,9 @@ The wheel sound is the only built-in audio fetched eagerly, matching its
 previous early `Audio` construction: a normal cacheable fetch creates a
 page-local Blob URL, avoiding Chromium's repeated full media Range transfer on
 reload. If the spin beats preload, playback falls back to the versioned direct
-URL. Other effects remain event-loaded; question-pack media and temporary
-backend tokens are outside this static cache layer.
+URL. Other effects remain event-loaded. Question-pack media and temporary
+backend tokens use the separate prioritized flow below rather than this static
+cache layer.
 
 Markdown is converted to HTML on the backend and then sanitized through a strict allowlist. Safe formatting and links remain available; executable/embedded content, event/style attributes, unsafe URL schemes, and raw image elements are removed. Generated `span.media-placeholder[data-media-ref]` elements remain available to the managed admin media flow.
 
@@ -236,7 +237,9 @@ The authenticated host reports natural completion with the current generation. D
 
 The parser recognizes images, audio, and video. Each Markdown occurrence receives an opaque `media_ref`, source section, and order. A file referenced in both question and answer therefore has two different references. Question HTML contains only the opaque reference; paths and inferred types are not trusted from the browser.
 
-Author photos are deliberately separate from managed question media. The flat intro snapshot exposes only the current sector's ordered author cards with sector, slot, name, city, and `has_photo`; filesystem paths remain in `QuestionPack`. `GET /intro/author-photo/{sector}/{slot}` serves only a card of sectors 1–12 while that exact sector slide is current and disables caching. Normal questions have slot 1; blitz variants map slots 1–3 to their nested parts. Missing/failed photos independently use the static generated fallback. The special sector 13 never requests an author photo.
+Author photos are deliberately separate from managed question media. Every real pack photo is registered by SHA-256 at pack load; the flat intro snapshot exposes only the current sector's ordered author cards with sector, slot, name, city, `has_photo` and optional content ID, while filesystem paths remain in `QuestionPack`. `GET /author-assets/{sha256}` serves registered photos with a one-year immutable policy because every admitted client may already see them in intro. The legacy slide-bound `GET /intro/author-photo/{sector}/{slot}` remains a guarded fallback. Normal questions have slot 1; blitz variants map slots 1–3 to their nested parts. Missing/failed photos independently use the static generated fallback. The special sector 13 never requests an author photo.
+
+After the start slide is fully loaded, each active admitted browser consumes an author-photo manifest with concurrency two. The queue never gates intro controls and is aborted when the client leaves intro or selected-round media becomes urgent. A later intro/author presentation uses the same content-addressed URL and the ordinary HTTP cache; an abort, eviction or failed fetch simply falls back to normal image loading.
 
 Question-reading author cards reuse the managed presentation boundary without entering the ordinary attachment catalog. On every admin-only `admin_question` emitted in `QUESTION_READING`, the backend pre-resolves one special `presentation_kind: author` token for the exact normal question or current blitz/superblitz part. The token is bound to the round key, spin generation, question UUID, scope, author metadata, optional pack photo and expiry. It is absent outside reading, cannot be selected through `admin_resolve_media`, and is never reachable through `Следующее медиа`.
 
@@ -252,6 +255,17 @@ The managed image/audio/video flow is:
 6. Audio/video play/pause/stop actions mutate server-authoritative playback state. `state_update` includes the stored position, playback start timestamp, serialization time, and playback generation so current and reconnecting clients align their local media elements.
 7. If the current source section has another ordered attachment, an explicit host-only next action asks the backend to derive it from the current shared token. The replacement cannot cross round/part scope or source section, does not wrap, and puts playable media into stopped state.
 8. Natural completion is reported only by the synchronized admin element with the current media id and playback generation. The backend rejects stale completions, records stopped position zero, and keeps the media visible; it never automatically advances or hides it.
+
+When spin starts, the backend already knows `playing_sector` and emits opaque
+tokens only for media belonging to that exact top-level round/first blitz part.
+Those tokens carry the expected round key and current `spin_id`, are valid
+during that spin and after opening the same round, and are rejected after a
+different spin/context. Active admitted clients fetch them with concurrency
+three while the wheel runs. Admin inline resolution, selection and sharing
+reuse the same token URL; `/media/{token}` is private immutable for ten minutes,
+so browser cache can reuse accepted bytes. Prefetch failure never changes the
+existing on-demand render fallback, and future/unselected question content is
+not included in the manifest.
 
 Players receive no native playback controls. Browser autoplay restrictions are handled by a local permission button, which does not change server playback state. Stop and natural completion reset audio/video to the beginning while keeping it visible; hide removes it. Shared audio/video participates in the global server-synchronized sound fade; private preview does not. A shared token remains fetchable beyond the normal ten-minute private TTL only while it is the exact active item in the exact current round/part context; hide, replacement, and context transitions revoke that exception. Inline image thumbnails and the larger media block reuse one private token and never change player presentation without the explicit share action. Duration extraction, server-side end timers, and automatic playlists remain out of scope.
 

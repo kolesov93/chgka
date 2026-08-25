@@ -2,9 +2,10 @@
 
 - Snapshot date: 2026-08-25
 - Latest completed task: `docs/tasks/0038-pack-studio.md`.
-- Current branch: `task/optimize-sample-pack-media`, stacked on
-  `task/responsive-table-assets`, `task/static-asset-delivery` and the still-unmerged
-  `task/performance-baseline` from local `main` after Pack Studio closure.
+- Current branch: `task/media-prefetch`, stacked on
+  `task/optimize-sample-pack-media`, `task/responsive-table-assets`,
+  `task/static-asset-delivery` and the still-unmerged `task/performance-baseline`
+  from local `main` after Pack Studio closure.
 - Status: the first practical-release milestone, its UX/layout follow-ups,
   question lead-ins and the separate local Pack Studio are implemented,
   verified, accepted and merged into `main`. Task 0039 is implementing a local
@@ -12,12 +13,29 @@
   production behavior. Task 0040 uses that baseline to optimize versioned
   built-in static delivery. Task 0041 then serves responsive table variants;
   task 0042 applies the already reviewed Pack Studio recommendations to the
-  repository fixture. Implementation commit `4255ce3` and one combined
-  0039–0042 smoke are ready for user acceptance before the stacked merges.
+  repository fixture. Task 0043 adds bounded author prefetch during intro and
+  exact selected-round prefetch during spin. Implementation commits `bf95062`,
+  `30d68cd`, `d9fc325` and one combined 0039–0043 smoke are ready for user
+  acceptance before the stacked merges.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
 ## Repository checkpoint
+
+- Task 0043 gives all real author photos stable SHA-256 URLs with immutable
+  browser caching. Their concurrency-two queue starts only after the intro
+  boundary image is ready and is cancelled by intro exit or urgent round work.
+  Spin now sends active clients tokens only for the selected round's media;
+  tokens remain bound to its `spin_id`/round and are reused by normal admin
+  render and share. The clean `3×4` benchmark completed `12/12` samples without
+  browser errors: all three selected sector-02 images were ready before spin end
+  in every profile, with only `284 848` transferred bytes across prefetch and
+  cached render. On 1 Mbit/s immediate intro skip author traffic stops after
+  one `143 762`-byte file. Weak/combined question readiness improves by
+  `9.89%`/`8.88%` against task 0042, while table/start and ≈60 FPS spin remain
+  stable. All 323 backend tests, 26 frontend test-files, pack validation, root
+  and `/chgka/` builds and production Nginx config pass locally. VPS was not
+  touched; exact combined acceptance smoke is in task 0043.
 
 - Task 0042 replaces the 12 sample-pack author JPEGs with the exact `compact`
   candidates already reviewed by the user in Pack Studio. All five question

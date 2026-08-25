@@ -100,7 +100,11 @@ weak/combined question-ready — примерно на `55%`.
 
 ## Smoke checklist
 
-Этот один smoke заменяет отдельные непройденные smoke tasks 0039–0041.
+> На текущей stacked-ветке этот исторический checklist заменён объединённым
+> smoke из `docs/tasks/0043-media-prefetch.md`: следующая task меняет pack-media
+> traffic, author URLs и число frontend tests.
+
+Этот один smoke заменял отдельные непройденные smoke tasks 0039–0041.
 
 1. Из корня подготовить изолированное tools-окружение и точные frontend
    dependencies. Chromium нужен только при первой установке:
