@@ -49,6 +49,15 @@
    - Подтвердить эффект тем же benchmark; визуальную эквивалентность принять
      только после ручного smoke на столе с сектором 13 и без него.
 
+42. **В работе:** принять рекомендации Pack Studio для sample fixture
+   (`task/optimize-sample-pack-media`, поверх `task/responsive-table-assets`)
+   - Применить уже визуально одобренный пользователем recommended-профиль ко
+     всем 17 author/question images через тот же движок Pack Studio.
+   - Заменить только соответствующие файлы `fixtures/sample_questions`, не
+     добавляя Studio manifest и не меняя Markdown, audio/video или production.
+   - Повторно провалидировать pack, снять clean benchmark и включить проверку
+     вопросных/авторских изображений в общий stacked smoke.
+
 ### P2: закрыть заявленные режимы
 
 13. Видеосвязь внутри сайта
