@@ -1649,6 +1649,7 @@ async def admin_spin(sid, data=None):
             raw_angle=raw_angle,
             raw_sector=raw_sector,
             duration=duration,
+            now_ms=_now_ms(),
             forced=force_sector is not None,
         )
     except TransitionError as error:

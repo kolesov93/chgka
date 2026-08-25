@@ -102,7 +102,14 @@ Internal state is split by responsibility:
 
 `public_game_state()` flattens these sections into the existing `state_update` contract. This compatibility layer allows the backend internals to evolve without combining a state refactor with a frontend protocol migration.
 
-`wheel.spin_id` is internal and is not sent to clients. Reset increments it, so a sleeping async spin handler cannot apply an obsolete completion to the reset game.
+`wheel.spin_id` is the monotonic spin generation. Reset increments it, so a
+sleeping async spin handler cannot apply an obsolete completion to the reset
+game; the public projection also sends it so the browser can key one animation
+to one spin. An active spin additionally exposes its server start timestamp,
+serialization timestamp and explicit starting angle. The browser records local
+receipt time and seeks a Web Animations timeline to the elapsed point. The
+wheel loop seeks to the same point and resumes the intrinsic second-half fade
+at its current gain, so reconnect does not restart either arrow or audio.
 
 Current phases are:
 
@@ -232,9 +239,10 @@ The wheel sound is the only built-in audio fetched eagerly, matching its
 previous early `Audio` construction: a normal cacheable fetch creates a
 page-local Blob URL, avoiding Chromium's repeated full media Range transfer on
 reload. If the spin beats preload, playback falls back to the versioned direct
-URL. Other effects remain event-loaded. Question-pack media and temporary
-backend tokens use the separate prioritized flow below rather than this static
-cache layer.
+URL. Playback waits for metadata before applying the server-derived seek; a
+finite track duration is used to wrap the offset for looped playback. Other
+effects remain event-loaded. Question-pack media and temporary backend tokens
+use the separate prioritized flow below rather than this static cache layer.
 
 Markdown is converted to HTML on the backend and then sanitized through a strict allowlist. Safe formatting and links remain available; executable/embedded content, event/style attributes, unsafe URL schemes, and raw image elements are removed. Generated `span.media-placeholder[data-media-ref]` elements remain available to the managed admin media flow.
 

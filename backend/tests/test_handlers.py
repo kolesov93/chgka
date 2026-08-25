@@ -125,6 +125,7 @@ def test_blitz_open_events_use_each_part_id(monkeypatch):
             raw_angle=10.0,
             raw_sector=4,
             duration=1.0,
+            now_ms=1_000,
             forced=True,
         )
         await main._apply_transition_effects(started)
@@ -1117,6 +1118,52 @@ def test_pending_player_stays_pending_after_restore(monkeypatch):
         "Pending Player",
         "Second Player",
     ]
+
+
+def test_player_restore_during_spin_receives_authoritative_timeline(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    state = create_initial_app_state(
+        phase=PHASE_PRE_ROUND,
+        question_types=["normal"] * 13,
+    )
+    main.transition_start_spin(
+        state,
+        raw_angle=210.0,
+        raw_sector=5,
+        duration=10.0,
+        now_ms=10_000,
+    )
+    player = {
+        "sid": "old",
+        "name": "Игрок",
+        "role": "player",
+        "token": "player-token",
+        "group_id": "group-1",
+        "participants": [{"id": "participant-1", "name": "Игрок"}],
+        "online": False,
+        "pending": False,
+    }
+    serialize = main.public_game_state
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "players_list", [player])
+    monkeypatch.setattr(
+        main,
+        "public_game_state",
+        lambda current: serialize(current, now_ms=14_000),
+    )
+
+    asyncio.run(main.restore_session("reconnected", {"player_token": "player-token"}))
+
+    payload = next(
+        data for event, data, kwargs in fake_sio.events
+        if event == "state_update" and kwargs == {"to": "reconnected"}
+    )
+    assert payload["is_spinning"] is True
+    assert payload["spin_started_at_ms"] == 10_000
+    assert payload["spin_server_now_ms"] == 14_000
+    assert payload["spin_start_angle"] == pytest.approx(360 / 13)
+    assert payload["spin_id"] == 1
 
 
 def test_missing_player_token_is_explicitly_invalidated_on_restore(monkeypatch):
@@ -2827,6 +2874,7 @@ def test_later_spin_supersedes_fade_and_keeps_wheel_sound_enabled(monkeypatch):
             raw_angle=20.0,
             raw_sector=2,
             duration=5.0,
+            now_ms=1_000,
         )
         await main._apply_transition_effects(effects)
 

@@ -270,6 +270,17 @@ class WheelState(TypedDict):
     # the volchok sound fade.
     spin_duration: float
 
+    # Server wall-clock timestamp for the active spin. Reconnecting clients
+    # combine it with the serialization timestamp to seek both animation and
+    # sound to the already elapsed point instead of restarting them locally.
+    spin_started_at_ms: Optional[int]
+
+    # CSS-space angle where the current spin started. Keeping this explicit is
+    # important after a used-sector jump: `current_sector` describes the
+    # question that will be played, while the arrow may rest at the raw angle
+    # selected by the previous spin.
+    spin_start_angle: Optional[float]
+
     # True while the backend is waiting for the spin animation duration to pass.
     is_spinning: bool
 
@@ -368,6 +379,10 @@ class PublicGameState(TypedDict):
     target_angle: Optional[float]
     playing_sector: Optional[int]
     spin_duration: float
+    spin_started_at_ms: Optional[int]
+    spin_server_now_ms: int
+    spin_start_angle: Optional[float]
+    spin_id: int
     used_questions: list[int]
     is_spinning: bool
     logs: list[str]
@@ -434,6 +449,8 @@ def create_initial_app_state(
             "target_angle": None,
             "playing_sector": None,
             "spin_duration": 0,
+            "spin_started_at_ms": None,
+            "spin_start_angle": None,
             "is_spinning": False,
             "spin_id": 0,
         },
@@ -563,6 +580,10 @@ def public_game_state(
             "target_angle": state["wheel"]["target_angle"],
             "playing_sector": state["wheel"]["playing_sector"],
             "spin_duration": state["wheel"]["spin_duration"],
+            "spin_started_at_ms": state["wheel"]["spin_started_at_ms"],
+            "spin_server_now_ms": timestamp_ms,
+            "spin_start_angle": state["wheel"]["spin_start_angle"],
+            "spin_id": int(state["wheel"].get("spin_id", 0)),
             "used_questions": state["game"]["used_questions"],
             "is_spinning": state["wheel"]["is_spinning"],
             "logs": state["logs"],

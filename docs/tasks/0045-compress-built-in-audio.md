@@ -37,7 +37,8 @@ pre-compression files or choosing audio quality automatically.
 
 - All 16 archived files match the pre-task Git blobs by SHA-256.
 - FFmpeg decodes all 16 selected runtime files with zero errors or warnings.
-- `324` backend tests and all `28` frontend test-files pass.
+- After the reconnect follow-up, `326` backend tests and all `29` frontend
+  test-files pass.
 - Root and `/chgka/` Vite production builds pass; the built `dist/sounds`
   contains only the selected encodings and not the archived originals.
 - Versioned preview responses return `audio/ogg` or `audio/mpeg` with one-year
@@ -46,6 +47,19 @@ pre-compression files or choosing audio quality automatically.
 - Exact Docker-image verification is deferred to the user smoke because the
   local Codex Docker command is blocked by the existing Snap `snap-confine`
   capability defect before Compose starts; no VPS was used.
+
+## Reconnect follow-up
+
+Smoke testing found that a player reconnecting during a spin restarted both
+the local arrow transition and `volchok` loop. The spin now carries an
+authoritative server start time, snapshot time, starting angle and public
+generation. Both the Web Animations timeline and wheel audio seek to the
+already elapsed point; reconnect during the second half also resumes from the
+current fade level rather than returning to full volume.
+
+Regression coverage checks the reconnect payload, elapsed/remaining animation
+projection, exact final angle, looped audio offset, late-state clamping and
+second-half fade level.
 
 ## Smoke checklist
 
@@ -72,20 +86,28 @@ the audio steps below before `docker compose down`.
    stops at the end of the spin. During discussion, listen to the ten-second
    and answer signals; they must remain short and clean.
 
-4. Score the answer and finish the round. Confirm that the verdict music and
+4. Disconnect the player before another spin, start the spin on the host and
+   reconnect the player while the arrow is moving. The reconnected arrow must
+   appear at the already elapsed position, remain aligned with the host and
+   stop at the same moment. The wheel sound must continue from the matching
+   position instead of restarting. Repeat once by reconnecting during the
+   quieter second half: the sound must enter already faded and continue fading
+   smoothly without a loud jump.
+
+5. Score the answer and finish the round. Confirm that the verdict music and
    gong play on both clients and that volume, `Затухание 3 с` and
    `Выключить звук` still affect playback.
 
-5. Force sector 09 and start the black box. Confirm that its music starts on
+6. Force sector 09 and start the black box. Confirm that its music starts on
    both clients, the host countdown begins near `0:32`, and natural completion
    restores the table. Force sector 13 once and confirm its music also plays.
 
-6. In Live Ops set the score to `5:5`, play and score one ordinary question,
+7. In Live Ops set the score to `5:5`, play and score one ordinary question,
    finish the round and complete the game. Confirm that final music plays on
    both clients. Reload the player and verify that the already cached built-in
    sounds do not visibly download again and the console has no media errors.
 
-7. Stop the local stack when finished:
+8. Stop the local stack when finished:
 
    ```bash
    docker compose down

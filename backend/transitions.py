@@ -473,26 +473,41 @@ def _next_available_sector(raw_sector: int, used_questions: list[int]) -> int:
     raise TransitionError("no_questions", "Все секторы уже сыграны")
 
 
+def _wheel_rest_angle(state: AppState) -> float:
+    """Return the arrow's current CSS rotation before a new spin."""
+    previous_target = state["wheel"].get("target_angle")
+    if previous_target is not None:
+        return (float(previous_target) - 90.0) % 360.0
+    angle_step = 360.0 / SECTORS_COUNT
+    return (float(state["wheel"]["current_sector"]) * angle_step) % 360.0
+
+
 def transition_start_spin(
     state: AppState,
     *,
     raw_angle: float,
     raw_sector: int,
     duration: float,
+    now_ms: int,
     forced: bool = False,
 ) -> TransitionEffects:
     validate_spin_start(state)
     if duration <= 0:
         raise TransitionError("invalid_duration", "Длительность вращения должна быть положительной")
+    if not _valid_timestamp(now_ms):
+        raise TransitionError("invalid_timestamp", "Некорректное время начала вращения")
 
     playing_sector = _next_available_sector(raw_sector, state["game"]["used_questions"])
     spin_id = state["wheel"].get("spin_id", 0) + 1
 
+    spin_start_angle = _wheel_rest_angle(state)
     state["presentation"]["shared_media"] = None
     clear_blackbox_presentation(state)
     state["wheel"]["target_angle"] = raw_angle
     state["wheel"]["playing_sector"] = playing_sector
     state["wheel"]["spin_duration"] = duration
+    state["wheel"]["spin_started_at_ms"] = now_ms
+    state["wheel"]["spin_start_angle"] = spin_start_angle
     state["wheel"]["is_spinning"] = True
     state["wheel"]["spin_id"] = spin_id
 
@@ -543,6 +558,8 @@ def transition_complete_spin(state: AppState, *, spin_id: int) -> TransitionEffe
     wheel["is_spinning"] = False
     wheel["current_sector"] = playing_sector
     wheel["spin_duration"] = 0
+    wheel["spin_started_at_ms"] = None
+    wheel["spin_start_angle"] = None
     if playing_sector not in state["game"]["used_questions"]:
         state["game"]["used_questions"].append(playing_sector)
 
@@ -1559,6 +1576,8 @@ def transition_end_round(state: AppState, *, gong_sound: str) -> TransitionEffec
         state["wheel"]["target_angle"] = None
         state["wheel"]["playing_sector"] = None
         state["wheel"]["spin_duration"] = 0
+        state["wheel"]["spin_started_at_ms"] = None
+        state["wheel"]["spin_start_angle"] = None
         state["wheel"]["is_spinning"] = False
         return TransitionEffects(
             events=(

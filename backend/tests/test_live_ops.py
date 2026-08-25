@@ -377,6 +377,7 @@ def test_cancel_spin_invalidates_sleeping_completion_and_preserves_progress():
         raw_angle=20.0,
         raw_sector=4,
         duration=5.0,
+        now_ms=1_000,
     )
 
     effects = live_ops_cancel_spin(state)

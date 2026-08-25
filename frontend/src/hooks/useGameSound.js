@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createCachedAudioObjectUrl } from '../audioCache';
 import { BUILTIN_SOUND_SOURCES } from '../soundAssets';
+import { wheelAudioOffsetSeconds, wheelSpinTimeline } from '../wheelSpin';
 
 export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier = 1.0) {
   const volchokRef = useRef(new Audio());
@@ -92,16 +93,24 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
     activeEffectsRef.current.clear();
   };
 
-  const startFadeOut = (durationMs) => {
+  const startFadeOut = (durationMs, initialLevel = 1.0) => {
     const audio = volchokRef.current;
-    const stepTime = 50; 
-    const steps = durationMs / stepTime;
-    
-    fadeLevelRef.current = 1.0; 
-    const fadeStep = 1.0 / steps;
+    const stepTime = 50;
+    const normalizedLevel = Math.max(0, Math.min(1, initialLevel));
+    if (durationMs <= 0 || normalizedLevel <= 0) {
+      fadeLevelRef.current = 0;
+      audio.volume = 0;
+      audio.pause();
+      return;
+    }
+    const fadeStartedAtMs = Date.now();
+
+    fadeLevelRef.current = normalizedLevel;
+    applyVolume(audio, true);
 
     fadeIntervalRef.current = setInterval(() => {
-      fadeLevelRef.current -= fadeStep;
+      const progress = Math.min(1, (Date.now() - fadeStartedAtMs) / durationMs);
+      fadeLevelRef.current = normalizedLevel * (1 - progress);
       
       if (fadeLevelRef.current > 0.01) {
         // Пересчитываем громкость с учетом Master Volume
@@ -119,30 +128,56 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
 
   useEffect(() => {
     const audio = volchokRef.current;
+    let metadataListener = null;
 
     if (gameState?.is_spinning) {
       // When the wheel starts spinning, stop any previously playing effects
       // (win/lose/sig sounds) so they don't overlap with the volchok loop.
       stopEffectsOnly();
       clearTimers();
-      fadeLevelRef.current = 1.0;
+      const timeline = wheelSpinTimeline(gameState);
+      if (!timeline || timeline.remainingMs <= 0) {
+        audio.pause();
+        return () => clearTimers();
+      }
+
+      fadeLevelRef.current = timeline.fadeLevel;
       applyVolume(audio, true);
-      audio.currentTime = 0;
       if (!audio.getAttribute('src')) {
         audio.src = BUILTIN_SOUND_SOURCES.volchok;
+        audio.load();
       }
-      audio.play().catch(e => console.log("Audio play failed:", e));
 
-      const totalDuration = gameState.spin_duration || 0;
-      const fadeDuration = totalDuration / 2;
+      const seekAndPlay = () => {
+        const currentTimeline = wheelSpinTimeline(gameState);
+        if (!currentTimeline || currentTimeline.remainingMs <= 0) return;
+        try {
+          audio.currentTime = wheelAudioOffsetSeconds(currentTimeline, audio.duration);
+        } catch (error) {
+          console.warn('Wheel audio seek failed', error);
+        }
+        fadeLevelRef.current = currentTimeline.fadeLevel;
+        applyVolume(audio, true);
+        audio.play().catch(e => console.log("Audio play failed:", e));
+      };
 
-      if (totalDuration > fadeDuration) {
-        const waitTimeMs = (totalDuration - fadeDuration) * 1000;
+      if (audio.readyState >= 1) {
+        seekAndPlay();
+      } else {
+        metadataListener = seekAndPlay;
+        audio.addEventListener('loadedmetadata', metadataListener, { once: true });
+      }
+
+      const waitTimeMs = Math.max(0, timeline.fadeStartMs - timeline.elapsedMs);
+      if (waitTimeMs > 0) {
         startFadeTimeoutRef.current = setTimeout(() => {
-            startFadeOut(fadeDuration * 1000);
+          const currentTimeline = wheelSpinTimeline(gameState);
+          if (currentTimeline) {
+            startFadeOut(currentTimeline.remainingMs, currentTimeline.fadeLevel);
+          }
         }, waitTimeMs);
       } else {
-        startFadeOut(totalDuration * 1000);
+        startFadeOut(timeline.remainingMs, timeline.fadeLevel);
       }
 
     } else {
@@ -155,8 +190,11 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
       }
     }
     
-    return () => clearTimers();
-  }, [gameState?.is_spinning, gameState?.spin_duration]);
+    return () => {
+      clearTimers();
+      if (metadataListener) audio.removeEventListener('loadedmetadata', metadataListener);
+    };
+  }, [gameState?.is_spinning, gameState?.spin_id]);
 
   const playSound = (soundName) => {
     const path = BUILTIN_SOUND_SOURCES[soundName];

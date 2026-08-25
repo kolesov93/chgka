@@ -1,6 +1,6 @@
 # CHGKA Web Current State
 
-- Snapshot date: 2026-08-25
+- Snapshot date: 2026-08-26
 - Latest completed task: `docs/tasks/0038-pack-studio.md`.
 - Current branch: `task/audio-compression`, stacked on `task/performance-hardening`,
   which is stacked on
@@ -32,11 +32,14 @@
   Kbit/s for `sig1`–`sig3`, stereo Ogg Opus 64 Kbit/s VBR for the remaining 13
   tracks. Public audio falls from `9 803 417` to `4 122 033` bytes (`−57.95%`).
   A centralized tested path catalog prevents codec drift; intro and black-box
-  countdowns follow the new measured durations. All selected files decode
-  cleanly; 324 backend tests, 28 frontend test-files, both Vite builds, pack
-  validation and versioned MIME/cache checks pass. Exact Docker verification
-  remains in the user smoke because local Snap blocks Docker before Compose;
-  VPS was not used. Exact acceptance steps are in task 0045.
+  countdowns follow the new measured durations. A smoke-found reconnect bug is
+  fixed with a server-authoritative wheel start/snapshot timeline: both arrow
+  and looped audio seek to elapsed time, including the intrinsic second-half
+  fade. All selected files decode cleanly; 326 backend tests, 29 frontend
+  test-files, both Vite builds, pack validation and versioned MIME/cache checks
+  pass. Exact Docker verification remains in the user smoke because local Snap
+  blocks Docker before Compose; VPS was not used. Exact acceptance steps are in
+  task 0045.
 
 - Task 0044 builds the exact production containers for every benchmark sample
   and records protocol, encoding, cache, Range and body-transfer facts. Text

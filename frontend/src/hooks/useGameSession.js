@@ -154,6 +154,7 @@ export function useGameSession(entrypoint) {
         setGameState(newState);
         return;
       }
+      const receivedAtMs = Date.now();
       if (newState.phase === 'INTRO' && previousPhase !== 'INTRO') {
         beginIntroAuthorMediaPrefetch();
       } else if (newState.phase !== 'INTRO') {
@@ -161,15 +162,21 @@ export function useGameSession(entrypoint) {
       }
       previousPhase = newState.phase;
       const intro = newState.intro
-        ? { ...newState.intro, received_at_ms: Date.now() }
+        ? { ...newState.intro, received_at_ms: receivedAtMs }
         : null;
       const blackbox = newState.blackbox
-        ? { ...newState.blackbox, received_at_ms: Date.now() }
+        ? { ...newState.blackbox, received_at_ms: receivedAtMs }
         : null;
       const timer = newState.timer
-        ? { ...newState.timer, received_at_ms: Date.now() }
+        ? { ...newState.timer, received_at_ms: receivedAtMs }
         : null;
-      setGameState({ ...newState, intro, blackbox, timer });
+      setGameState({
+        ...newState,
+        intro,
+        blackbox,
+        timer,
+        spin_received_at_ms: receivedAtMs,
+      });
     }
 
     function onRoleUpdate(data) {

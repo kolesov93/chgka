@@ -82,6 +82,8 @@ def test_create_initial_app_state_defaults():
     assert state["wheel"]["target_angle"] is None
     assert state["wheel"]["playing_sector"] is None
     assert state["wheel"]["spin_duration"] == 0
+    assert state["wheel"]["spin_started_at_ms"] is None
+    assert state["wheel"]["spin_start_angle"] is None
     assert state["wheel"]["is_spinning"] is False
     assert state["wheel"]["spin_id"] == 0
     assert state["timer"]["discussion_deadline_ms"] is None
@@ -126,6 +128,8 @@ def test_reset_app_state_clears_runtime_fields_and_preserves_pack_metadata():
     state["wheel"]["target_angle"] = 42.5
     state["wheel"]["playing_sector"] = 9
     state["wheel"]["spin_duration"] = 7.2
+    state["wheel"]["spin_started_at_ms"] = 10_000
+    state["wheel"]["spin_start_angle"] = 15.0
     state["wheel"]["is_spinning"] = True
     state["wheel"]["spin_id"] = 7
     state["timer"]["discussion_deadline_ms"] = 12345
@@ -152,6 +156,8 @@ def test_reset_app_state_clears_runtime_fields_and_preserves_pack_metadata():
     assert state["wheel"]["target_angle"] is None
     assert state["wheel"]["playing_sector"] is None
     assert state["wheel"]["spin_duration"] == 0
+    assert state["wheel"]["spin_started_at_ms"] is None
+    assert state["wheel"]["spin_start_angle"] is None
     assert state["wheel"]["is_spinning"] is False
     assert state["wheel"]["spin_id"] == 8
     assert state["timer"]["discussion_deadline_ms"] is None
@@ -184,6 +190,9 @@ def test_public_game_state_flattens_app_state_for_current_frontend():
     state["wheel"]["target_angle"] = 12.5
     state["wheel"]["playing_sector"] = 3
     state["wheel"]["spin_duration"] = 5.5
+    state["wheel"]["spin_started_at_ms"] = 997_000
+    state["wheel"]["spin_start_angle"] = 27.0
+    state["wheel"]["spin_id"] = 4
     state["wheel"]["is_spinning"] = True
     state["timer"]["discussion_deadline_ms"] = 12345
     state["presentation"]["shared_media"] = _shared_image()
@@ -198,6 +207,10 @@ def test_public_game_state_flattens_app_state_for_current_frontend():
         "target_angle": 12.5,
         "playing_sector": 3,
         "spin_duration": 5.5,
+        "spin_started_at_ms": 997_000,
+        "spin_server_now_ms": 999_000,
+        "spin_start_angle": 27.0,
+        "spin_id": 4,
         "used_questions": [3],
         "is_spinning": True,
         "logs": ["hello"],
