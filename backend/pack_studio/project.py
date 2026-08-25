@@ -30,6 +30,9 @@ MANIFEST_FILENAME = ".chgka-pack-studio.json"
 MANIFEST_VERSION = 1
 VALID_CHOICES = {"original", *PROFILE_LABELS}
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
+LARGE_ASSET_WARNING_BYTES = 1024 * 1024
+LARGE_PACK_WARNING_BYTES = 10 * 1024 * 1024
+WEAK_NETWORK_BITS_PER_SECOND = 1_000_000
 
 
 class PackStudioError(RuntimeError):
@@ -146,6 +149,68 @@ class Asset:
             "recommended": self.recommended,
             "decision": self.decision,
         }
+
+
+def selected_output_budget(assets: list[Asset]) -> dict[str, Any]:
+    """Summarize the current output choices without changing build eligibility."""
+
+    selected: list[dict[str, Any]] = []
+    for asset in assets:
+        choice = asset.decision or "original"
+        metrics = (
+            asset.original
+            if choice == "original"
+            else asset.candidates[choice].metrics
+        )
+        selected.append(
+            {
+                "asset_id": asset.id,
+                "path": asset.relative_path.as_posix(),
+                "bytes": metrics.bytes,
+                "choice": choice,
+                "reviewed": asset.decision is not None,
+            }
+        )
+
+    total_bytes = sum(item["bytes"] for item in selected)
+    largest = max(selected, key=lambda item: item["bytes"], default=None)
+    oversized = [
+        item for item in selected if item["bytes"] > LARGE_ASSET_WARNING_BYTES
+    ]
+    warnings: list[dict[str, Any]] = []
+    if oversized:
+        warnings.append(
+            {
+                "code": "large_assets",
+                "count": len(oversized),
+                "threshold_bytes": LARGE_ASSET_WARNING_BYTES,
+                "assets": oversized,
+            }
+        )
+    if total_bytes > LARGE_PACK_WARNING_BYTES:
+        warnings.append(
+            {
+                "code": "large_pack",
+                "bytes": total_bytes,
+                "threshold_bytes": LARGE_PACK_WARNING_BYTES,
+            }
+        )
+    return {
+        "total_bytes": total_bytes,
+        "asset_count": len(selected),
+        "pending_count": sum(not item["reviewed"] for item in selected),
+        "largest_asset": largest,
+        "transfer_seconds_at_1_mbps": round(
+            total_bytes * 8 / WEAK_NETWORK_BITS_PER_SECOND,
+            1,
+        ),
+        "warnings": warnings,
+        "thresholds": {
+            "large_asset_bytes": LARGE_ASSET_WARNING_BYTES,
+            "large_pack_bytes": LARGE_PACK_WARNING_BYTES,
+            "network_bits_per_second": WEAK_NETWORK_BITS_PER_SECOND,
+        },
+    }
 
 
 def _question_nodes(pack: QuestionPack) -> list[tuple[Question, str]]:
@@ -399,6 +464,7 @@ class PackStudioProject:
             "reviewed": reviewed,
             "total": len(self.assets),
             "complete": reviewed == len(self.assets),
+            "budget": selected_output_budget(self.assets),
         }
 
     def get_asset(self, asset_id: str) -> Asset:

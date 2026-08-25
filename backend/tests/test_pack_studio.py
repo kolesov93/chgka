@@ -10,11 +10,14 @@ import pytest
 
 import pack_studio.project as project_module
 from pack_studio.project import (
+    LARGE_ASSET_WARNING_BYTES,
+    LARGE_PACK_WARNING_BYTES,
     MANIFEST_FILENAME,
     PackStudioError,
     PackStudioProject,
     validate_project_paths,
 )
+from pack_studio.imaging import ImageMetrics
 from pack_studio.server import valid_session_token
 from questions import parse_question_pack
 
@@ -159,6 +162,43 @@ def test_discovers_used_images_and_generates_role_specific_recommendations(
         assets["02/media/diagram.png"]["variants"][recommended]["bytes"]
         <= assets["02/media/diagram.png"]["original"]["bytes"]
     )
+
+
+def test_selected_output_budget_tracks_pending_and_warns_without_blocking(
+    studio_project: PackStudioProject,
+) -> None:
+    first, second = studio_project.assets
+    first.original = ImageMetrics(width=10, height=10, bytes=LARGE_ASSET_WARNING_BYTES + 1)
+    second.original = ImageMetrics(
+        width=10,
+        height=10,
+        bytes=LARGE_PACK_WARNING_BYTES,
+    )
+
+    summary = studio_project.summary()
+
+    assert summary["complete"] is False
+    assert summary["budget"]["pending_count"] == 2
+    assert summary["budget"]["total_bytes"] == (
+        LARGE_ASSET_WARNING_BYTES + 1 + LARGE_PACK_WARNING_BYTES
+    )
+    assert summary["budget"]["largest_asset"]["asset_id"] == second.id
+    assert {warning["code"] for warning in summary["budget"]["warnings"]} == {
+        "large_assets",
+        "large_pack",
+    }
+    assert summary["budget"]["transfer_seconds_at_1_mbps"] == round(
+        summary["budget"]["total_bytes"] * 8 / 1_000_000,
+        1,
+    )
+
+    first.decision = "compact"
+    reduced = studio_project.summary()["budget"]
+
+    assert reduced["total_bytes"] == (
+        first.candidates["compact"].metrics.bytes + LARGE_PACK_WARNING_BYTES
+    )
+    assert reduced["pending_count"] == 1
 
 
 def test_partial_decisions_update_valid_output_and_complete_build(

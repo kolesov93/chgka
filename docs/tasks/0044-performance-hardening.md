@@ -116,7 +116,9 @@ runtime-изменения только там, где baseline подтверж
   `1 Mbit/s` fixture MP3/MP4 готовы у обоих клиентов до конца spin; share/play
   переносят `0 B` повторного body, `Play → playing` — `121.9/126.2 ms`.
   Дополнительный Blob/runtime слой не требуется.
-- [ ] Pack Studio показывает warning-only selected-output budget.
+- [x] Pack Studio показывает warning-only selected-output budget: общий размер,
+  время при 1 Мбит/с, самый тяжёлый файл и пороги `1/10 MiB`; live UI и
+  пересчёт после решения проверены на отдельном временном output.
 - [ ] Backend/frontend/Pack Studio tests, builds и clean benchmarks проходят.
 - [ ] Один точный combined smoke записан здесь и выведен пользователю.
 
