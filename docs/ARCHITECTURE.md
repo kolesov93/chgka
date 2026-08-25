@@ -190,6 +190,13 @@ matches. Source `.git` metadata and an old Studio marker are deliberately not
 hashed or copied into deploy-output. Pillow is therefore a local/CI tools
 dependency, not a production backend dependency.
 
+The repository `fixtures/sample_questions` pack contains the user's reviewed
+Pack Studio recommendations as ordinary source images, not as a Studio output
+directory: its 12 author photos use the selected compact JPEGs, while its five
+already-small question images retain their original bytes. The Studio manifest
+is deliberately absent. Runtime parsing and serving do not compress or resize
+pack media, so another pack remains fully controlled by its authoring workflow.
+
 ## Static frontend asset delivery
 
 Vite computes one deterministic SHA-256-derived fingerprint from every file

@@ -2,8 +2,8 @@
 
 - Snapshot date: 2026-08-25
 - Latest completed task: `docs/tasks/0038-pack-studio.md`.
-- Current branch: `task/responsive-table-assets`, stacked on
-  `task/static-asset-delivery` and the still-unmerged
+- Current branch: `task/optimize-sample-pack-media`, stacked on
+  `task/responsive-table-assets`, `task/static-asset-delivery` and the still-unmerged
   `task/performance-baseline` from local `main` after Pack Studio closure.
 - Status: the first practical-release milestone, its UX/layout follow-ups,
   question lead-ins and the separate local Pack Studio are implemented,
@@ -11,12 +11,28 @@
   repeatable weak-network/weak-client performance baseline without changing
   production behavior. Task 0040 uses that baseline to optimize versioned
   built-in static delivery. Task 0041 then serves responsive table variants;
-  implementation commit `3fc6a6f` and one combined 0039–0041 smoke are ready
-  for user acceptance before the stacked merges.
+  task 0042 applies the already reviewed Pack Studio recommendations to the
+  repository fixture. Implementation commit `4255ce3` and one combined
+  0039–0042 smoke are ready for user acceptance before the stacked merges.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
 ## Repository checkpoint
+
+- Task 0042 replaces the 12 sample-pack author JPEGs with the exact `compact`
+  candidates already reviewed by the user in Pack Studio. All five question
+  images select `lossless` and remain byte-identical. The 17 parsed images fall
+  from `28 512 884` to `3 368 079` bytes (`−88.2%`); paths, extensions,
+  Markdown, question IDs, audio/video and pack structure are unchanged, and no
+  Studio manifest is copied. The clean `3×4` benchmark completed `12/12`
+  samples without browser errors: against task 0041, HTTP body traffic falls
+  from `5.24` to `3.55 MiB` (`32.15%`) and weak/combined question readiness
+  from `25.83/25.89` to `11.70/11.72 s` (`54.70/54.71%`). Table readiness,
+  zero-byte warm reload and ≈60 FPS spin remain stable. Against the original
+  task-0039 baseline, total HTTP falls `53.39–57.10%` and weak/combined table
+  readiness remains about `54%` faster. Pack Studio build, exact output hashes,
+  contact-sheet decode, production parser, all 320 backend and 25 frontend
+  test-files and both builds pass locally. VPS was not touched.
 
 - Task 0041 adds lossless `800/1200/1600` px candidates for both table states
   while retaining the task-0040 `2000px` files as high-density fallback.

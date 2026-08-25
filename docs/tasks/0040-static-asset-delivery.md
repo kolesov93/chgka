@@ -100,8 +100,8 @@ pack-backed фото автора размером `1,909,261` bytes. Это п�
 ## Smoke checklist
 
 > На текущей stacked-ветке этот исторический checklist заменён объединённым
-> smoke из `docs/tasks/0041-responsive-table-assets.md`: task 0041 намеренно
-> меняет ожидаемый table URL и количество frontend tests.
+> smoke из `docs/tasks/0042-optimize-sample-pack-media.md`: последующие tasks
+> намеренно меняют ожидаемый table URL, fixture traffic и frontend tests.
 
 1. Из корня активировать tools-окружение и установить точные frontend
    dependencies (Chromium нужен только при первой установке):

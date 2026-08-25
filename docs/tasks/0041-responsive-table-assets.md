@@ -102,6 +102,10 @@ outlier и дал шумную медиану `824 ms`; независимый c
 
 ## Combined smoke checklist: tasks 0039–0041
 
+> На текущей stacked-ветке этот checklist заменён объединённым smoke из
+> `docs/tasks/0042-optimize-sample-pack-media.md`, который также проверяет
+> одобренные fixture images и новый media traffic budget.
+
 Этот один smoke заменяет отдельные непройденные smoke tasks 0039, 0040 и 0041.
 
 1. Из корня подготовить изолированное tools-окружение и точные frontend

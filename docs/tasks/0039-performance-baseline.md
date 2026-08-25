@@ -130,8 +130,8 @@ Warm reload по-прежнему передаёт примерно `695` KB, п
 ## Smoke checklist
 
 > На текущей stacked-ветке этот исторический checklist заменён объединённым
-> smoke из `docs/tasks/0041-responsive-table-assets.md`, который проверяет
-> baseline harness вместе с обеими последующими оптимизациями.
+> smoke из `docs/tasks/0042-optimize-sample-pack-media.md`, который проверяет
+> baseline harness вместе со всеми последующими оптимизациями.
 
 1. Из корня репозитория создать/активировать изолированное Python-окружение и
    установить локальные tools/frontend dependencies:
