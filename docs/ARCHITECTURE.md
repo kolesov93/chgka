@@ -184,6 +184,25 @@ matches. Source `.git` metadata and an old Studio marker are deliberately not
 hashed or copied into deploy-output. Pillow is therefore a local/CI tools
 dependency, not a production backend dependency.
 
+## Static frontend asset delivery
+
+Vite computes one deterministic SHA-256-derived fingerprint from every file
+under `frontend/public/images` and `frontend/public/sounds`. Runtime URLs built
+through `currentAppPath` include that fingerprint as `?v=`, so a changed
+built-in image or sound always has a new browser cache key without a manual
+release variable. Container Nginx gives only those versioned public URLs and
+Vite's content-hashed `/assets/` a one-year `immutable` policy; unversioned
+public URLs remain `no-cache`, and HTML is never made immutable. Vite Preview
+mirrors this policy for reproducible benchmark comparisons.
+
+The two 2000×2000 table PNGs are stored as pixel-identical lossless WebP. The
+wheel sound is the only built-in audio fetched eagerly, matching its previous
+early `Audio` construction: a normal cacheable fetch creates a page-local Blob
+URL, avoiding Chromium's repeated full media Range transfer on reload. If the
+spin beats preload, playback falls back to the versioned direct URL. Other
+effects remain event-loaded; question-pack media and temporary backend tokens
+are outside this static cache layer.
+
 Markdown is converted to HTML on the backend and then sanitized through a strict allowlist. Safe formatting and links remain available; executable/embedded content, event/style attributes, unsafe URL schemes, and raw image elements are removed. Generated `span.media-placeholder[data-media-ref]` elements remain available to the managed admin media flow.
 
 ## Black-box presentation

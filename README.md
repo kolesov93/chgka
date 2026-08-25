@@ -182,10 +182,12 @@ npm run benchmark:compare -- \
   ../performance-results/after.json
 ```
 
-Отчёт использует production bundle, но Vite preview вместо production Nginx;
-он подходит для относительного сравнения кода. CPU/network emulation не
-моделирует packet loss и не заменяет финальную проверку на реальном слабом
-устройстве.
+Отчёт использует production bundle, но Vite preview вместо production Nginx.
+Preview зеркалит production cache policy для hashed `/assets/` и versioned
+`/images/`/`/sounds/`, поэтому cache/bytes подходят для относительного
+сравнения кода; маршрутизация и сам Nginx отдельно проверяются production
+image. CPU/network emulation не моделирует packet loss и не заменяет финальную
+проверку на реальном слабом устройстве.
 
 После запуска:
 

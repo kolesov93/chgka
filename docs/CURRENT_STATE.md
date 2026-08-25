@@ -2,18 +2,36 @@
 
 - Snapshot date: 2026-08-25
 - Latest completed task: `docs/tasks/0038-pack-studio.md`.
-- Current branch: `task/performance-baseline` from `main` after the accepted
-  Pack Studio merge `be97299`.
+- Current branch: `task/static-asset-delivery`, stacked on the still-unmerged
+  `task/performance-baseline` from local `main` after Pack Studio closure.
 - Status: the first practical-release milestone, its UX/layout follow-ups,
   question lead-ins and the separate local Pack Studio are implemented,
   verified, accepted and merged into `main`. Task 0039 is implementing a local
   repeatable weak-network/weak-client performance baseline without changing
-  production behavior; its implementation commit `f4c0dbc` is ready for the
-  documented focused user smoke.
+  production behavior. Task 0040 uses that baseline to optimize versioned
+  built-in static delivery; implementation commit `8d589e1` and both exact
+  smoke checklists are ready for user acceptance before the stacked merges.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
 ## Repository checkpoint
+
+- Task 0040 automatically fingerprints built-in image/sound URLs from their
+  content, applies long immutable caching only to versioned public resources
+  and Vite-hashed build assets, and leaves HTML/unversioned resources
+  revalidatable. Both table images are pixel-identical lossless WebP at about
+  `1.04 MB` instead of `1.60 MB`; question-pack media is untouched. The wheel
+  audio uses a normal cacheable fetch plus a page-local Blob URL, with direct
+  playback fallback, because Chromium otherwise repeated the complete 692 KB
+  Range transfer on reload. The clean implementation run completed `12/12`
+  samples without browser errors: HTTP body traffic falls from `8.28` to `6.57`
+  MiB in the unconstrained profile (`20.66%`), median warm transfer from about
+  `695 KB` to `0`, and 1 Mbit/s table readiness from `19.13` to `14.70` seconds
+  (`23.15%`). Question readiness remains about `25.82` seconds because the
+  unchanged sample sector is dominated by its 1.91 MB pack author photo. Spin
+  remains about 60 FPS. Preview headers, a locally built production Nginx image
+  including `nginx -t`, comparison report and exact checks pass; VPS was not
+  touched. Details and acceptance smoke are in task 0040.
 
 - Task 0039 adds a Playwright/CDP benchmark around a real production build,
   temporary backend/Vite preview and independent host/player Socket.IO
