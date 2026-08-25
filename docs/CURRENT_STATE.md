@@ -2,19 +2,36 @@
 
 - Snapshot date: 2026-08-25
 - Latest completed task: `docs/tasks/0038-pack-studio.md`.
-- Current branch: `task/static-asset-delivery`, stacked on the still-unmerged
+- Current branch: `task/responsive-table-assets`, stacked on
+  `task/static-asset-delivery` and the still-unmerged
   `task/performance-baseline` from local `main` after Pack Studio closure.
 - Status: the first practical-release milestone, its UX/layout follow-ups,
   question lead-ins and the separate local Pack Studio are implemented,
   verified, accepted and merged into `main`. Task 0039 is implementing a local
   repeatable weak-network/weak-client performance baseline without changing
   production behavior. Task 0040 uses that baseline to optimize versioned
-  built-in static delivery; implementation commit `8d589e1` and both exact
-  smoke checklists are ready for user acceptance before the stacked merges.
+  built-in static delivery. Task 0041 then serves responsive table variants;
+  implementation commit `3fc6a6f` and one combined 0039–0041 smoke are ready
+  for user acceptance before the stacked merges.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
 ## Repository checkpoint
+
+- Task 0041 adds lossless `800/1200/1600` px candidates for both table states
+  while retaining the task-0040 `2000px` files as high-density fallback.
+  Browser-native `srcset`/`sizes` chooses the resource; the benchmark records
+  the actual `currentSrc`, source width, rendered width and DPR. The clean
+  `3×4` run completed `12/12` samples without browser errors and selected
+  `800w` for every DPR 1 client. Against task 0040, HTTP body traffic falls
+  from `6.57` to `5.24 MiB` (`20.31%`), weak-network table readiness from
+  `14.70` to `8.63 s` (`41.30%`), and combined from `14.69` to `8.89 s`
+  (`39.49%`). Against the original task-0039 baseline, the weak/combined table
+  improvement is `54.89%`/`53.83%`. A separate DPR 2 Chromium run selected
+  `1600w` and covered both slots. Spin remains about 60 FPS, question readiness
+  remains pack-media-bound, root and `/chgka/` builds plus all 320 backend and
+  25 frontend test-files pass. Visual acceptance of both table states remains
+  in the combined user smoke; question-pack media is untouched.
 
 - Task 0040 automatically fingerprints built-in image/sound URLs from their
   content, applies long immutable caching only to versioned public resources

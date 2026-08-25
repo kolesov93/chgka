@@ -40,14 +40,20 @@ FastAPI + python-socketio (backend/main.py)
 - `frontend/src/blackbox.js` owns the static image/music sources and converts the public black-box timeline into the existing synchronized playback shape.
 - `frontend/src/gameMinutes.js` owns reconnect-aware timer projection and pure visibility rules for early answer, earned minutes, credit and repayment controls. These rules are only presentation hints; every action is revalidated synchronously by the backend.
 - `frontend/src/appPaths.js` normalizes the Vite base and is the single source for entrypoints plus static image/sound URLs. `frontend/src/backendUrls.js` builds the corresponding media/intro and Socket.IO transport paths. Development still connects directly to root routes on `http://localhost:8000`; production uses the current origin under the configured base (`/` by default, `/chgka/` for the temporary public path).
+- `frontend/src/tableAssets.js` owns the two responsive table candidate sets and
+  slot-size hints. The browser, rather than resize listeners or client-device
+  heuristics, chooses the concrete width from `srcset`.
 - `frontend/performance/` is local tooling outside the production bundle. It
   builds the production frontend, starts an isolated development-config backend
   plus Vite preview on random loopback ports, then drives real admin/player
   Socket.IO sessions through Playwright. CDP owns CPU/network emulation and
   HTTP/WebSocket counters; an injected observer owns long-task and rAF spin
-  samples. Reports live under the ignored `performance-results/` directory and
-  are compared relatively on the same machine. `VITE_PREVIEW_BACKEND_ORIGIN`
-  changes only the preview proxy target used by this harness.
+  samples. Table diagnostics retain `currentSrc`, selected source pixels,
+  rendered CSS width and DPR; an optional `--device-scale-factor` validates
+  HiDPI selection separately from the comparable DPR 1 baseline. Reports live
+  under the ignored `performance-results/` directory and are compared
+  relatively on the same machine. `VITE_PREVIEW_BACKEND_ORIGIN` changes only
+  the preview proxy target used by this harness.
 
 The frontend receives the shared game snapshot through `state_update`. Admin-only data uses separate events such as `players_update`, `pack_info`, `admin_question`, and `admin_award_update`; the latter is the only live transport for individual award votes and tally.
 
@@ -195,13 +201,19 @@ Vite's content-hashed `/assets/` a one-year `immutable` policy; unversioned
 public URLs remain `no-cache`, and HTML is never made immutable. Vite Preview
 mirrors this policy for reproducible benchmark comparisons.
 
-The two 2000×2000 table PNGs are stored as pixel-identical lossless WebP. The
-wheel sound is the only built-in audio fetched eagerly, matching its previous
-early `Audio` construction: a normal cacheable fetch creates a page-local Blob
-URL, avoiding Chromium's repeated full media Range transfer on reload. If the
-spin beats preload, playback falls back to the versioned direct URL. Other
-effects remain event-loaded; question-pack media and temporary backend tokens
-are outside this static cache layer.
+The two 2000×2000 table PNGs are stored as pixel-identical lossless WebP. Each
+state additionally has lossless `800`, `1200` and `1600` px variants. The
+`2000w` file remains both normal `src` fallback and the highest-density
+candidate; `srcset`/`sizes` let the browser account for the rendered slot, DPR
+and zoom without downloading every variant. Width/height attributes preserve
+the square intrinsic ratio before the selected file loads.
+
+The wheel sound is the only built-in audio fetched eagerly, matching its
+previous early `Audio` construction: a normal cacheable fetch creates a
+page-local Blob URL, avoiding Chromium's repeated full media Range transfer on
+reload. If the spin beats preload, playback falls back to the versioned direct
+URL. Other effects remain event-loaded; question-pack media and temporary
+backend tokens are outside this static cache layer.
 
 Markdown is converted to HTML on the backend and then sanitized through a strict allowlist. Safe formatting and links remain available; executable/embedded content, event/style attributes, unsafe URL schemes, and raw image elements are removed. Generated `span.media-placeholder[data-media-ref]` elements remain available to the managed admin media flow.
 
