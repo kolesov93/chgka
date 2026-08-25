@@ -8,7 +8,8 @@
   question lead-ins and the separate local Pack Studio are implemented,
   verified, accepted and merged into `main`. Task 0039 is implementing a local
   repeatable weak-network/weak-client performance baseline without changing
-  production behavior.
+  production behavior; its implementation commit `f4c0dbc` is ready for the
+  documented focused user smoke.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
@@ -23,9 +24,15 @@
   bytes, WebSocket frames, largest resources, cache reuse, long tasks and rAF
   frame gaps. Results are local ignored JSON rather than a hardware-sensitive
   CI gate, and a separate command compares matching profiles between two
-  revisions. A one-sample end-to-end run already passes all four profiles; the
-  final multi-sample verification and exact acceptance smoke are recorded in
-  `docs/tasks/0039-performance-baseline.md`.
+  revisions. The final committed-code run completed three samples for each
+  profile (`12/12`, no browser errors): baseline/combined spin medians are
+  `59.01`/`59.99` FPS, while 1 Mbit/s increases full table readiness to about
+  `19.1` seconds and the sector-02 question with three images to about `25.8`
+  seconds. The journey observes roughly `8.28` MiB HTTP body traffic versus
+  `35.8` KiB incoming WebSocket frames; table, repeated wheel audio and
+  tokenized question media dominate. All 320 backend tests, 22 frontend
+  test-files, npm audit, both production builds, report comparison and
+  structural smoke pass. Exact acceptance steps are in task 0039.
 
 - Task 0038 implementation commit `fe87be3` and merge commit `be97299` add the
   root `pack-studio` launcher and loopback-only graphical

@@ -79,15 +79,53 @@ production frontend и настоящий backend, проводит ведуще
 
 ## Критерии готовности
 
-- [ ] Одна команда устанавливает Chromium, другая запускает benchmark.
-- [ ] Harness сам поднимает и гарантированно останавливает изолированные services.
-- [ ] Все четыре профиля выполняют реальный admin/player сценарий.
-- [ ] JSON содержит revision/dirty marker, environment, точные profile
+- [x] Одна команда устанавливает Chromium, другая запускает benchmark.
+- [x] Harness сам поднимает и гарантированно останавливает изолированные services.
+- [x] Все четыре профиля выполняют реальный admin/player сценарий.
+- [x] JSON содержит revision/dirty marker, environment, точные profile
   settings, samples и медианы.
-- [ ] Измеряются journey timings, готовность question-media, HTTP/WS bytes, warm-cache reuse, long tasks и spin frames.
-- [ ] Два отчёта можно сравнить одной командой без запуска приложения.
-- [ ] Pure metric aggregation покрыта unit-тестами.
-- [ ] README и точный ручной smoke описывают воспроизводимый запуск.
+- [x] Измеряются journey timings, готовность question-media, HTTP/WS bytes,
+  warm-cache reuse, long tasks и spin frames.
+- [x] Два отчёта можно сравнить одной командой без запуска приложения.
+- [x] Pure metric aggregation покрыта unit-тестами.
+- [x] README и точный ручной smoke описывают воспроизводимый запуск.
+
+## Проверка реализации
+
+- Implementation commit: `f4c0dbc`.
+- `python3 -W error -m pytest -q -p no:cacheprovider` — `320 passed`.
+- `npm ci`, `npm audit`, `npm test` — воспроизводимая установка, `0`
+  vulnerabilities и `22` зелёных test-files.
+- Root и `VITE_BASE_PATH=/chgka/` production builds — успешно; JS syntax и
+  `git diff --check` — успешно.
+- `npm run benchmark:performance -- --profile all --runs 3` выполнил `12/12`
+  samples без browser errors на Playwright Chromium `151.0.7922.34`. Отчёт
+  записал exact revision `f4c0dbc`, `working_tree_dirty: false`, применённые
+  profile settings и seed `20260825`.
+- `npm run benchmark:compare` на одном и том же отчёте вывел четыре таблицы с
+  нулевыми deltas; структурный `jq` smoke прошёл.
+
+Медианы первого локального baseline на `Intel i7-1260P`:
+
+| Profile | Start → intro | Table ready | Question ready | Reconnect | Spin FPS |
+|---|---:|---:|---:|---:|---:|
+| `baseline` | 115 ms | 242 ms | 9.55 s | 102 ms | 59.01 |
+| `slow_cpu` | 232 ms | 337 ms | 9.53 s | 330 ms | 59.78 |
+| `weak_network` | 3.82 s | 19.13 s | 25.83 s | 1.25 s | 59.99 |
+| `combined` | 3.86 s | 19.25 s | 25.91 s | 1.13 s | 59.99 |
+
+`Question ready` включает детерминированное вращение и загрузку фото автора с
+двумя inline question-images сектора 02. Полный journey наблюдал около `8.28`
+MiB encoded HTTP body traffic против только `35.8` KiB входящих WebSocket
+frames. Крупнейшие суммы запросов в baseline: `/images/table.png` — `3.20` MB,
+`/sounds/volchok.mp3` — `2.08` MB, tokenized question media — `2.05` MB.
+Warm reload по-прежнему передаёт примерно `695` KB, почти целиком звук волчка.
+
+Вывод ограничен этим хостом и headless Chromium: compositor-анимация волчка не
+выглядит первым bottleneck даже при CPU ×4; передача/повторная передача крупных
+ресурсов уже даёт десятки секунд на 1 Мбит/с. Следующую оптимизацию нужно
+выбирать отдельно и подтверждать сравнением двух отчётов; реальные слабые
+устройства остаются обязательной финальной проверкой.
 
 ## Smoke checklist
 
