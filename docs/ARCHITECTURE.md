@@ -40,6 +40,14 @@ FastAPI + python-socketio (backend/main.py)
 - `frontend/src/blackbox.js` owns the static image/music sources and converts the public black-box timeline into the existing synchronized playback shape.
 - `frontend/src/gameMinutes.js` owns reconnect-aware timer projection and pure visibility rules for early answer, earned minutes, credit and repayment controls. These rules are only presentation hints; every action is revalidated synchronously by the backend.
 - `frontend/src/appPaths.js` normalizes the Vite base and is the single source for entrypoints plus static image/sound URLs. `frontend/src/backendUrls.js` builds the corresponding media/intro and Socket.IO transport paths. Development still connects directly to root routes on `http://localhost:8000`; production uses the current origin under the configured base (`/` by default, `/chgka/` for the temporary public path).
+- `frontend/performance/` is local tooling outside the production bundle. It
+  builds the production frontend, starts an isolated development-config backend
+  plus Vite preview on random loopback ports, then drives real admin/player
+  Socket.IO sessions through Playwright. CDP owns CPU/network emulation and
+  HTTP/WebSocket counters; an injected observer owns long-task and rAF spin
+  samples. Reports live under the ignored `performance-results/` directory and
+  are compared relatively on the same machine. `VITE_PREVIEW_BACKEND_ORIGIN`
+  changes only the preview proxy target used by this harness.
 
 The frontend receives the shared game snapshot through `state_update`. Admin-only data uses separate events such as `players_update`, `pack_info`, `admin_question`, and `admin_award_update`; the latter is the only live transport for individual award votes and tally.
 

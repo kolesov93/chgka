@@ -2,14 +2,30 @@
 
 - Snapshot date: 2026-08-25
 - Latest completed task: `docs/tasks/0038-pack-studio.md`.
-- Current branch: `main` after the accepted Pack Studio merge `be97299`.
+- Current branch: `task/performance-baseline` from `main` after the accepted
+  Pack Studio merge `be97299`.
 - Status: the first practical-release milestone, its UX/layout follow-ups,
   question lead-ins and the separate local Pack Studio are implemented,
-  verified, accepted and merged into `main`.
+  verified, accepted and merged into `main`. Task 0039 is implementing a local
+  repeatable weak-network/weak-client performance baseline without changing
+  production behavior.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 
 ## Repository checkpoint
+
+- Task 0039 adds a Playwright/CDP benchmark around a real production build,
+  temporary backend/Vite preview and independent host/player Socket.IO
+  sessions. Its deterministic journey covers login, join, start, intro skip,
+  wheel animation, fully loaded question images and reconnect. Four profiles
+  separate baseline, CPU ×4, 1 Mbit/s with 180 ms RTT and their combination;
+  reports retain raw samples, medians, timings, observed encoded HTTP body
+  bytes, WebSocket frames, largest resources, cache reuse, long tasks and rAF
+  frame gaps. Results are local ignored JSON rather than a hardware-sensitive
+  CI gate, and a separate command compares matching profiles between two
+  revisions. A one-sample end-to-end run already passes all four profiles; the
+  final multi-sample verification and exact acceptance smoke are recorded in
+  `docs/tasks/0039-performance-baseline.md`.
 
 - Task 0038 implementation commit `fe87be3` and merge commit `be97299` add the
   root `pack-studio` launcher and loopback-only graphical

@@ -139,6 +139,54 @@ npm test
 npm run build
 ```
 
+### Локальный performance benchmark
+
+Benchmark собирает production frontend, сам поднимает временные backend и Vite
+preview на случайных loopback-портах и проводит независимых ведущего и игрока
+через `login → start → skip intro → spin → reconnect`. VPS и рабочая SQLite не
+используются.
+
+Backend-зависимости берутся из корневой `.venv`. После `npm ci` один раз
+установите Chromium Playwright:
+
+```bash
+cd ..
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements-tools.txt
+cd frontend
+npm ci
+npm run benchmark:install
+```
+
+Полный baseline выполняет по три samples без ограничений, с CPU slowdown ×4,
+с сетью 1 Мбит/с / RTT 180 ms и с обоими ограничениями одновременно:
+
+```bash
+npm run benchmark:performance -- \
+  --profile all \
+  --runs 3 \
+  --output ../performance-results/baseline.json
+```
+
+Для быстрого запуска используйте `--profile baseline --runs 1`; `--headed`
+показывает браузеры. JSON содержит исходные samples, медианы, journey timings,
+HTTP/WebSocket bytes, крупнейшие ресурсы, cache reuse, long tasks и rAF-метрики
+волчка. Каталог `performance-results/` игнорируется Git.
+
+Сравнивать нужно отчёты, снятые на одной машине и в одинаковых условиях:
+
+```bash
+npm run benchmark:compare -- \
+  ../performance-results/before.json \
+  ../performance-results/after.json
+```
+
+Отчёт использует production bundle, но Vite preview вместо production Nginx;
+он подходит для относительного сравнения кода. CPU/network emulation не
+моделирует packet loss и не заменяет финальную проверку на реальном слабом
+устройстве.
+
 После запуска:
 
 - игроки: `http://localhost:5173/play`

@@ -8,10 +8,11 @@ function normalizeBasePath(value = '/') {
 
 const base = normalizeBasePath(process.env.VITE_BASE_PATH)
 const basePrefix = base === '/' ? '' : base.slice(0, -1)
+const previewBackendOrigin = process.env.VITE_PREVIEW_BACKEND_ORIGIN || 'http://localhost:8000'
 
 function backendPreviewProxy(path) {
   return {
-    target: 'http://localhost:8000',
+    target: previewBackendOrigin,
     changeOrigin: true,
     ws: path === 'socket.io',
     rewrite: (requestPath) => (
@@ -44,4 +45,3 @@ export default defineConfig({
     proxy: previewProxy,
   }
 })
-
