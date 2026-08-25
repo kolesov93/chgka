@@ -86,6 +86,9 @@
 
 ## Проверка реализации
 
+- Пользовательский smoke пройден 2026-08-25; задача принята и влита в `main`
+  merge-коммитом `be97299`.
+
 - `python3 -W error -m pytest -q -p no:cacheprovider` — `320 passed`.
 - `npm test` — `21` frontend test-file, все успешно.
 - `npm run build` и `VITE_BASE_PATH=/chgka/ npm run build` — успешно.
@@ -112,7 +115,9 @@
    временных пути, не изменяя repository fixture:
 
    ```bash
-   python3 -m pip install -r backend/requirements-tools.txt
+   python3 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install -r backend/requirements-tools.txt
    studio_smoke_root="$(mktemp -d)"
    cp -a fixtures/sample_questions "$studio_smoke_root/source"
    find "$studio_smoke_root/source" -type f -print0 \

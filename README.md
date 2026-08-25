@@ -86,16 +86,20 @@ python3 -m validate_pack /path/to/pack
 
 ### Графическая оптимизация изображений пака
 
-Pack Studio работает локально и не изменяет исходный pack. Один раз установите
-его зависимости из корня репозитория:
+Pack Studio работает локально и не изменяет исходный pack. Один раз создайте
+для него изолированное окружение и установите зависимости из корня репозитория:
 
 ```bash
-python3 -m pip install -r backend/requirements-tools.txt
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements-tools.txt
 ```
 
-Затем передайте оба пути явно:
+При следующих запусках достаточно активировать окружение и передать оба пути
+явно:
 
 ```bash
+source .venv/bin/activate
 ./pack-studio \
   --source /absolute/path/to/questions-source \
   --output /absolute/path/to/questions-optimized
