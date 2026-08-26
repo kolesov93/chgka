@@ -1,7 +1,7 @@
 # Task 0045: compress built-in audio
 
-Branch: `task/audio-compression` (stacked on `task/performance-hardening` until
-the combined performance work is accepted).
+Implemented on `task/audio-compression` and accepted with the combined
+performance work; merged into `main` as `8a1ada8`.
 
 ## Goal
 
@@ -61,12 +61,17 @@ Regression coverage checks the reconnect payload, elapsed/remaining animation
 projection, exact final angle, looped audio offset, late-state clamping and
 second-half fade level.
 
+The user accepted the local result after the reconnect follow-up. Commit
+`49ed73b` and the preceding tasks 0039–0045 were merged into `main` by
+`8a1ada8`.
+
 ## Smoke checklist
 
-This is the audio addendum to the still-unaccepted combined tasks 0039–0044
-smoke in `docs/tasks/0044-performance-hardening.md`; it does not replace that
-table/media/Pack Studio coverage. Keep the same local stack running and perform
-the audio steps below before `docker compose down`.
+This is the audio addendum to the combined tasks 0039–0044 smoke in
+`docs/tasks/0044-performance-hardening.md`; it does not replace that
+table/media/Pack Studio coverage and remains the release regression checklist.
+Keep the same local stack running and perform the audio steps below before
+`docker compose down`.
 
 1. From the repository root start the ordinary local stack:
 

@@ -1,27 +1,18 @@
 # CHGKA Web Current State
 
 - Snapshot date: 2026-08-26
-- Latest completed task: `docs/tasks/0038-pack-studio.md`.
-- Current branch: `task/audio-compression`, stacked on `task/performance-hardening`,
-  which is stacked on
-  `task/media-prefetch`, `task/optimize-sample-pack-media`, `task/responsive-table-assets`,
-  `task/static-asset-delivery` and the still-unmerged `task/performance-baseline`
-  from local `main` after Pack Studio closure.
+- Latest completed task: `docs/tasks/0045-compress-built-in-audio.md`.
+- Current branch: `main`.
 - Status: the first practical-release milestone, its UX/layout follow-ups,
   question lead-ins and the separate local Pack Studio are implemented,
-  verified, accepted and merged into `main`. Task 0039 is implementing a local
-  repeatable weak-network/weak-client performance baseline without changing
-  production behavior. Task 0040 uses that baseline to optimize versioned
-  built-in static delivery. Task 0041 then serves responsive table variants;
-  task 0042 applies the already reviewed Pack Studio recommendations to the
-  repository fixture. Task 0043 adds bounded author prefetch during intro and
-  exact selected-round prefetch during spin. Task 0044 runs the benchmark on
-  exact production images, enables text gzip, prioritizes the next-screen
-  table, adds long-state/AV audits and gives Pack Studio a warning-only output
-  budget. One combined 0039–0044 smoke is ready for user acceptance before the
-  stacked merges. Task 0045 then applies the user's per-track A/B decisions to
-  the built-in audio while preserving the former MP3 files outside public
-  assets.
+  verified, accepted and merged into `main`. Tasks 0039–0045 add a repeatable
+  weak-network/weak-client benchmark, versioned static delivery, responsive
+  table assets, reviewed sample-pack optimization, bounded prioritized media
+  prefetch, production hardening and manually accepted compressed audio. The
+  final reconnect follow-up synchronizes the wheel animation and looped sound
+  to one server-authoritative timeline. The combined result was accepted and
+  merged into `main` as `8a1ada8`; it is ready for push, green CI, production
+  deployment and release smoke.
   The decisive-round task is deferred because the product does not yet model a
   series of games.
 

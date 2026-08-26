@@ -1,6 +1,6 @@
 # CHGKA Web Roadmap
 
-Дата ревизии: 2026-08-25.
+Дата ревизии: 2026-08-26.
 
 Этот документ задаёт приоритетный backlog. Подпункты внутри задач — первая инженерная прикидка, а не зафиксированные решения. Перед началом каждой задачи нужно заново обдумать детали, обсудить спорные места и только потом принимать конкретное техническое решение.
 
@@ -15,84 +15,6 @@
 7. Если в процессе появились новые работы, добавить их в roadmap отдельными пунктами.
 
 ## Приоритеты
-
-### P1: измеримая производительность
-
-39. **В работе:** воспроизводимый performance baseline
-   (`task/performance-baseline`)
-   - Прогонять настоящий production frontend, backend и два Socket.IO-клиента
-     через полный короткий игровой сценарий.
-   - Отдельно измерять обычный клиент, CPU slowdown, слабую сеть и их сочетание.
-   - Сохранять timings, HTTP/WebSocket traffic, cache reuse, long tasks и
-     плавность волчка в машиночитаемый локальный отчёт.
-   - Не вводить нестабильные абсолютные CI-пороги до нескольких замеров на
-     реальном железе; дать сравнение двух отчётов для оценки изменений.
-
-40. **В работе:** versioned cache и lossless-доставка статических assets
-   (`task/static-asset-delivery`, поверх `task/performance-baseline` до его merge)
-   - Автоматически fingerprint-ить URL встроенных изображений и звуков по
-     содержимому production build, не требуя ручного release-параметра.
-   - Долго кэшировать только hashed Vite assets и versioned public assets;
-     HTML и URL без fingerprint должны оставаться revalidate/no-cache.
-   - Заменить две тяжёлые картинки стола на pixel-identical lossless WebP, не
-     трогая изображения из паков вопросов.
-   - Подтвердить эффект тем же benchmark и отдельной проверкой cache headers.
-
-41. **В работе:** responsive-доставка изображений игрового стола
-   (`task/responsive-table-assets`, поверх `task/static-asset-delivery` до общего smoke)
-   - Сохранить исходные lossless WebP `2000×2000` как верхний fallback и добавить
-     варианты `800`, `1200` и `1600` px для обоих состояний стола.
-   - Дать браузеру выбирать ресурс по реальной ширине слота и DPR через
-     `srcset`/`sizes`, не меняя изображения из паков вопросов.
-   - Записывать выбранный `currentSrc`, intrinsic/rendered width и DPR в
-     performance report, чтобы проверять выбор ресурса объективно.
-   - Подтвердить эффект тем же benchmark; визуальную эквивалентность принять
-     только после ручного smoke на столе с сектором 13 и без него.
-
-42. **В работе:** принять рекомендации Pack Studio для sample fixture
-   (`task/optimize-sample-pack-media`, поверх `task/responsive-table-assets`)
-   - Применить уже визуально одобренный пользователем recommended-профиль ко
-     всем 17 author/question images через тот же движок Pack Studio.
-   - Заменить только соответствующие файлы `fixtures/sample_questions`, не
-     добавляя Studio manifest и не меняя Markdown, audio/video или production.
-   - Повторно провалидировать pack, снять clean benchmark и включить проверку
-     вопросных/авторских изображений в общий stacked smoke.
-
-43. **В работе:** приоритетная фоновая подготовка media
-   (`task/media-prefetch`, поверх `task/optimize-sample-pack-media`)
-   - Во время intro последовательно подготовить content-addressed фото авторов
-     с переиспользованием обычного браузерного HTTP cache.
-   - Во время вращения волчка подготовить только media уже выбранного сектора и
-     переиспользовать те же round-bound token URL при чтении/показе вопроса.
-   - Срочный round-prefetch должен останавливать низкоприоритетную очередь
-     intro; ошибка или cache miss не должны блокировать существующую загрузку.
-   - Записать readiness/cache-hit timings в performance report и подтвердить
-     эффект на weak-network профиле без полной загрузки будущих вопросов.
-
-44. **В работе:** production performance hardening
-   (`task/performance-hardening`, поверх `task/media-prefetch`)
-   - Перевести локальный benchmark с Vite Preview на production Docker/Nginx и
-     проверить фактическое text compression.
-   - Во время intro приоритетно готовить responsive table следующего экрана,
-     сохраняя мгновенный skip без ожидания.
-   - Измерить максимальную легальную игру и менять state/log delivery только
-     при подтверждённом росте payload или render cost.
-   - Отдельно измерить selected-round audio/video cache/Range reuse и задержку
-     запуска; не вводить Blob lifecycle без подтверждённого повторного transfer.
-   - Добавить в Pack Studio warning-only budget выбранных изображений и оценку
-     передачи на 1 Mbit/s; визуальное решение и original override сохраняются.
-   - Не разделять player/admin bundles: пользователь исключил это как оверкилл.
-
-45. **В работе:** сжатие встроенной музыки и эффектов
-   (`task/audio-compression`, поверх `task/performance-hardening`)
-   - Сохранить точные исходные MP3 в репозитории, но вне публичной frontend-
-     сборки.
-   - Использовать вручную выбранные кандидаты: MP3 96 Kbit/s для трёх коротких
-     сигналов и Ogg Opus 64 Kbit/s для остальных тринадцати треков.
-   - Централизовать runtime-пути, обновить измеримые countdown-длительности и
-     защитить выбранную матрицу форматов автоматическим тестом.
-   - Подтвердить декодирование, production MIME/cache, итоговые bytes и
-     реальное воспроизведение общим smoke.
 
 ### P2: закрыть заявленные режимы
 
