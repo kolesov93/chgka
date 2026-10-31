@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   DEFAULT_GAME_SESSION_FILTER,
@@ -17,6 +17,9 @@ export function GameHistoryPanel({ socket, addNotification, initiallyOpen = fals
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sessionFilter, setSessionFilter] = useState(DEFAULT_GAME_SESSION_FILTER);
+  const queryRef = useRef({ mode: DEFAULT_GAME_SESSION_FILTER, page: 1 });
+  const historyRequestRef = useRef(0);
+  const detailRequestRef = useRef(0);
 
   const warn = (response, fallback) => {
     addNotification?.({
@@ -25,14 +28,24 @@ export function GameHistoryPanel({ socket, addNotification, initiallyOpen = fals
     });
   };
 
-  const loadHistory = (filter = sessionFilter) => {
+  const loadHistory = (query = queryRef.current) => {
+    const requestId = ++historyRequestRef.current;
+    ++detailRequestRef.current;
+    if (query.mode !== queryRef.current.mode || query.page !== queryRef.current.page) {
+      setDetail(null);
+    }
+    queryRef.current = query;
+    setSessionFilter(query.mode);
     setLoading(true);
-    socket.emit('admin_get_game_history', { mode: filter }, (response) => {
+    socket.emit('admin_get_game_history', query, (response) => {
+      if (requestId !== historyRequestRef.current) return;
       setLoading(false);
       if (!response?.ok) {
+        setHistory(null);
         warn(response, 'Не удалось загрузить историю игр');
         return;
       }
+      queryRef.current = { ...query, page: response.history.pagination.page };
       setHistory(response.history);
       setDetail((current) => (
         current && !response.history.sessions.some(
@@ -46,10 +59,16 @@ export function GameHistoryPanel({ socket, addNotification, initiallyOpen = fals
 
   useEffect(() => {
     loadHistory();
+    return () => {
+      ++historyRequestRef.current;
+      ++detailRequestRef.current;
+    };
   }, []);
 
   const selectSession = (sessionId) => {
+    const requestId = ++detailRequestRef.current;
     socket.emit('admin_get_game_session', { session_id: sessionId }, (response) => {
+      if (requestId !== detailRequestRef.current) return;
       if (!response?.ok) {
         warn(response, 'Не удалось загрузить журнал игры');
         return;
@@ -75,6 +94,7 @@ export function GameHistoryPanel({ socket, addNotification, initiallyOpen = fals
 
   const sessions = history?.sessions || [];
   const usedQuestions = history?.used_questions || [];
+  const pagination = history?.pagination;
 
   return (
     <div className="rounded-lg border border-indigo-700/70 bg-indigo-950/20">
@@ -122,10 +142,7 @@ export function GameHistoryPanel({ socket, addNotification, initiallyOpen = fals
                   key={filter.value}
                   type="button"
                   disabled={loading}
-                  onClick={() => {
-                    setSessionFilter(filter.value);
-                    loadHistory(filter.value);
-                  }}
+                  onClick={() => loadHistory({ mode: filter.value, page: 1 })}
                   className={`rounded px-2 py-1.5 text-[9px] font-bold uppercase tracking-wider transition-colors disabled:opacity-40 ${
                     sessionFilter === filter.value
                       ? 'bg-indigo-700 text-white ring-1 ring-indigo-400'
@@ -137,13 +154,14 @@ export function GameHistoryPanel({ socket, addNotification, initiallyOpen = fals
               ))}
             </div>
             <div className="max-h-48 space-y-2 overflow-y-auto">
-              {sessions.length === 0 && <div className="text-xs italic text-slate-600">В этом фильтре игр пока нет</div>}
+              {loading && <div role="status" className="text-xs text-slate-400">Загрузка…</div>}
+              {!loading && sessions.length === 0 && <div className="text-xs italic text-slate-600">В этом фильтре игр пока нет</div>}
               {sessions.map((session) => (
                 <div
                   key={session.id}
                   className={`rounded border p-2 ${session.id === history?.current_session?.id ? 'border-indigo-500 bg-indigo-950/30' : 'border-slate-700 bg-slate-900/40'}`}
                 >
-                  <button type="button" onClick={() => selectSession(session.id)} className="w-full text-left">
+                  <button type="button" disabled={loading} onClick={() => selectSession(session.id)} className="w-full text-left disabled:opacity-40">
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-xs font-bold text-white">{formatJournalTimestamp(session.created_at)}</span>
                       <span className={session.mode === 'regular' ? 'text-[10px] font-bold text-emerald-400' : 'text-[10px] font-bold text-amber-400'}>
@@ -156,14 +174,38 @@ export function GameHistoryPanel({ socket, addNotification, initiallyOpen = fals
                   </button>
                   <button
                     type="button"
+                    disabled={loading}
                     onClick={() => togglePastMode(session)}
-                    className="mt-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 hover:text-indigo-300"
+                    className="mt-2 text-[9px] font-bold uppercase tracking-wider text-slate-500 hover:text-indigo-300 disabled:opacity-40"
                   >
                     Сменить на {session.mode === 'regular' ? 'тестовую' : 'обычную'}
                   </button>
                 </div>
               ))}
             </div>
+            {pagination && pagination.total > 0 && (
+              <nav aria-label="Страницы истории игр" className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={loading || pagination.page <= 1}
+                  onClick={() => loadHistory({ ...queryRef.current, page: pagination.page - 1 })}
+                  className="rounded bg-slate-800 px-3 py-2 text-indigo-300 disabled:opacity-40"
+                >
+                  Назад
+                </button>
+                <span className="text-slate-400">
+                  Страница {pagination.page} из {pagination.total_pages} · игр: {pagination.total}
+                </span>
+                <button
+                  type="button"
+                  disabled={loading || pagination.page >= pagination.total_pages}
+                  onClick={() => loadHistory({ ...queryRef.current, page: pagination.page + 1 })}
+                  className="rounded bg-slate-800 px-3 py-2 text-indigo-300 disabled:opacity-40"
+                >
+                  Далее
+                </button>
+              </nav>
+            )}
           </div>
 
           {detail && (
@@ -172,7 +214,7 @@ export function GameHistoryPanel({ socket, addNotification, initiallyOpen = fals
                 <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
                   Журнал {formatJournalTimestamp(detail.session.created_at)}
                 </span>
-                <button type="button" onClick={() => setDetail(null)} className="text-xs text-slate-500 hover:text-white">×</button>
+                <button type="button" onClick={() => { ++detailRequestRef.current; setDetail(null); }} className="text-xs text-slate-500 hover:text-white">×</button>
               </div>
               {detail.opened_questions.length > 0 && (
                 <div className="mb-3 rounded bg-slate-900/60 p-2">

@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "node --test src/*.test.js performance/*.test.mjs staticAssetVersion.test.js productionNginx.test.mjs",
+    "test:browser": "node --test browser-tests/*.test.mjs",
     "preview": "vite preview",
     "benchmark:install": "playwright install chromium",
     "benchmark:performance": "node performance/run.mjs",

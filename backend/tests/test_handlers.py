@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 import main
-from auth import AdminTokenStore
+from auth import AdminLoginLimiter, AdminTokenStore
 from game_events import game_event
 from game_journal import (
     MODE_DEBUG,
@@ -37,6 +37,7 @@ class FakeSio:
     def __init__(self, *, yield_on_emit=True):
         self.events = []
         self.sessions = {}
+        self.environ = {}
         self.yield_on_emit = yield_on_emit
 
     async def emit(self, event, data=None, **kwargs):
@@ -49,6 +50,9 @@ class FakeSio:
 
     async def get_session(self, sid):
         return self.sessions.get(sid, {"role": "player"})
+
+    def get_environ(self, sid):
+        return self.environ.get(sid, {})
 
 
 async def _allow_admin(_sid):
@@ -89,6 +93,7 @@ def _authorized_admin(monkeypatch, fake_sio, *, sid="admin"):
 
 @pytest.fixture(autouse=True)
 def _isolated_global_settings(monkeypatch):
+    monkeypatch.setattr(main, "admin_login_limiter", AdminLoginLimiter())
     monkeypatch.setattr(
         main,
         "global_settings",
@@ -2520,6 +2525,45 @@ def test_game_history_handlers_are_admin_only_and_can_reclassify(monkeypatch):
         assert denied == {"ok": False, "error": "not_admin"}
         denied_mode = await main.admin_get_current_game_mode("player")
         assert denied_mode == {"ok": False, "error": "not_admin"}
+
+    asyncio.run(run())
+
+
+def test_game_history_api_pages_filtered_sessions_without_truncating_details(monkeypatch):
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    for index in range(56):
+        if index:
+            main.game_journal.rotate_after_reset({"znatoki": 0, "tv": 0})
+        main.game_journal.set_current_mode(MODE_REGULAR if index < 51 else MODE_DEBUG)
+        main.game_journal.record_event("note", f"Запись {index}", {})
+    expected = main.game_journal.list_sessions(limit=200, mode=MODE_REGULAR)
+
+    async def run():
+        first = await main.admin_get_game_history("admin", {"limit": 1000})
+        second = await main.admin_get_game_history("admin", {"page": 2})
+        assert first["ok"] is second["ok"] is True
+        assert len(first["history"]["sessions"]) == 50
+        assert second["history"]["sessions"] == expected[50:]
+        assert first["history"]["sessions"] + second["history"]["sessions"] == expected
+        assert second["history"]["pagination"] == {
+            "page": 2, "page_size": 50, "total": 51, "total_pages": 2,
+        }
+        detail = await main.admin_get_game_session("admin", {"session_id": expected[-1]["id"]})
+        assert detail["ok"] is True
+        assert detail["detail"]["events"][0]["event_type"] == "note"
+        debug = await main.admin_get_game_history("admin", {"mode": "debug", "page": 2})
+        assert debug["history"]["pagination"] == {
+            "page": 1, "page_size": 50, "total": 5, "total_pages": 1,
+        }
+        all_games = await main.admin_get_game_history("admin", {"mode": "all", "page": 2})
+        assert len(all_games["history"]["sessions"]) == 6
+        assert all_games["history"]["pagination"]["total"] == 56
+
+        invalid = await main.admin_get_game_history("admin", {"page": -1})
+        assert invalid["ok"] is False
+        monkeypatch.setattr(main, "require_admin", _deny_admin)
+        denied = await main.admin_get_game_history("player", {"page": 2})
+        assert denied == {"ok": False, "error": "not_admin"}
 
     asyncio.run(run())
 

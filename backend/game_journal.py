@@ -515,9 +515,12 @@ class GameJournal:
         *,
         limit: int = 50,
         mode: str | None = None,
+        offset: int = 0,
     ) -> list[dict]:
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 200:
             raise JournalError("Session limit must be between 1 and 200")
+        if not isinstance(offset, int) or isinstance(offset, bool) or not 0 <= offset <= 2**63 - 1:
+            raise JournalError("Session offset must be a nonnegative integer")
         normalized_mode = None if mode is None else self._validate_mode(mode)
         with self._lock:
             if normalized_mode is None:
@@ -525,9 +528,9 @@ class GameJournal:
                     """
                     SELECT * FROM game_sessions
                     ORDER BY created_at DESC, id DESC
-                    LIMIT ?
+                    LIMIT ? OFFSET ?
                     """,
-                    (limit,),
+                    (limit, offset),
                 ).fetchall()
             else:
                 rows = self._db().execute(
@@ -535,9 +538,9 @@ class GameJournal:
                     SELECT * FROM game_sessions
                     WHERE mode = ?
                     ORDER BY created_at DESC, id DESC
-                    LIMIT ?
+                    LIMIT ? OFFSET ?
                     """,
-                    (normalized_mode, limit),
+                    (normalized_mode, limit, offset),
                 ).fetchall()
             return [
                 self._session_dict(row, self._opened_question_count(row["id"]))
@@ -732,15 +735,37 @@ class GameJournal:
                 reverse=True,
             )
 
-    def snapshot(self, *, limit: int = 50, mode: str | None = None) -> dict:
+    def snapshot(self, *, limit: int = 50, mode: str | None = None, page: int = 1) -> dict:
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 200:
+            raise JournalError("Session limit must be between 1 and 200")
+        if not isinstance(page, int) or isinstance(page, bool) or page < 1:
+            raise JournalError("Session page must be a positive integer")
+        normalized_mode = None if mode is None else self._validate_mode(mode)
         with self._lock:
+            total = self._db().execute(
+                "SELECT COUNT(*) FROM game_sessions"
+                + (" WHERE mode = ?" if normalized_mode is not None else ""),
+                (normalized_mode,) if normalized_mode is not None else (),
+            ).fetchone()[0]
+            total_pages = max(1, (total + limit - 1) // limit)
+            # Mode corrections can remove the last row of the displayed page.
+            # Return the last populated page instead of stranding the browser.
+            page = min(page, total_pages)
             current = None
             if self._current_session_id is not None:
                 current = self._session_summary(self._current_session_id)
             return {
                 "current_mode": current["mode"] if current else self._pending_mode,
                 "current_session": current,
-                "sessions": self.list_sessions(limit=limit, mode=mode),
+                "sessions": self.list_sessions(
+                    limit=limit, mode=normalized_mode, offset=(page - 1) * limit,
+                ),
+                "pagination": {
+                    "page": page,
+                    "page_size": limit,
+                    "total": total,
+                    "total_pages": total_pages,
+                },
                 "used_questions": self.used_questions(),
                 "personal_questions": self.personal_question_history(),
             }

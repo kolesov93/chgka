@@ -5,6 +5,9 @@ import { LoginScreen } from './components/LoginScreen';
 import { WaitingRoom } from './components/WaitingRoom';
 import { AdminControls } from './components/AdminControls';
 import { AdminQuestionPanel } from './components/AdminQuestionPanel';
+import { AdminMediaPanel } from './components/AdminMediaPanel';
+import { HostQuestionLayout } from './components/HostQuestionLayout';
+import { HostQuestionStatus } from './components/HostQuestionStatus';
 import { AwardVotingControls } from './components/AwardVotingControls';
 import { BlackboxAudio, BlackboxScreen } from './components/BlackboxPresentation';
 import { FinalScreen } from './components/FinalScreen';
@@ -20,6 +23,7 @@ import { useGameSession } from './hooks/useGameSession';
 import { useGameSound } from './hooks/useGameSound';
 import { useSocketSoundEvents } from './hooks/useSocketSoundEvents';
 import { useSoundFade } from './hooks/useSoundFade';
+import { useAdminQuestionMedia } from './hooks/useAdminQuestionMedia';
 import { socket } from './socket';
 import { phaseLabel } from './uiText';
 import { ENTRYPOINT_ADMIN_HISTORY } from './entrypoint';
@@ -70,6 +74,26 @@ function GameApp({ entrypoint }) {
   const sharedMedia = gameState?.shared_media || null;
   const blackbox = gameState?.blackbox || null;
   const questionPanelKey = `${round?.sector ?? ''}:${round?.kind ?? ''}:${round?.part_index ?? ''}`;
+  const showHostQuestionStage = isAdmin && !gameState?.is_spinning && [
+    'QUESTION_READING', 'DISCUSSION', 'TEAM_ANSWER', 'POST_ROUND',
+  ].includes(phase);
+  // Public round state and private text arrive as separate socket events.
+  // Never resolve an old part's media against the newly selected round.
+  const currentAdminQuestion = showHostQuestionStage
+    && adminQuestion?.sector === round?.sector
+    && adminQuestion?.kind === round?.kind
+    && (adminQuestion?.part_index ?? 0) === (round?.part_index ?? 0)
+    ? adminQuestion : null;
+  const questionMedia = useAdminQuestionMedia({
+    adminQuestion: currentAdminQuestion,
+    questionKey: showHostQuestionStage ? `${gameState?.spin_id ?? ''}:${questionPanelKey}` : null,
+    phase,
+    sharedMedia: showHostQuestionStage ? sharedMedia : null,
+    blackbox: showHostQuestionStage ? blackbox : null,
+    volume: effectiveMediaVolume,
+    addNotification,
+    socketClient: socket,
+  });
 
   const { discussionRemaining, markTenSecondsNotified } = useDiscussionTimer({
     isAdmin,
@@ -142,33 +166,25 @@ function GameApp({ entrypoint }) {
     );
   }
 
-  return (
-    <div
-      className={`min-h-screen p-4 text-white flex flex-col lg:flex-row lg:items-start lg:justify-center gap-8 relative ${
-        isAdmin ? 'bg-indigo-950' : 'bg-slate-900'
-      }`}
-    >
-      {notificationsPanel}
-      {userHeader}
-
-      <div className={`flex-1 flex flex-col items-center w-full ${isAdmin ? 'max-w-3xl' : 'max-w-[1200px]'}`}>
+  const mainStage = (
+      <div className={`min-w-0 flex-1 flex flex-col items-center w-full ${showHostQuestionStage ? '' : isAdmin ? 'max-w-3xl' : 'max-w-[1200px]'}`}>
         <div className="w-full flex justify-between items-center mb-4">
           <h1 className="text-xl font-bold text-slate-400 flex items-center gap-2">
             Что? Где? Когда?
             <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-500'}`} />
           </h1>
-          {isAdmin && (
+          {isAdmin && !showHostQuestionStage && (
             <div className="text-xs text-slate-500 uppercase font-bold">
               Фаза: {phaseLabel(phase)}
             </div>
           )}
         </div>
 
-        {!isIntro && !showPlayerGameStage && <ScoreBoard score={gameState?.score} />}
+        {!isIntro && !showPlayerGameStage && !showHostQuestionStage && <ScoreBoard score={gameState?.score} />}
 
-        {!isIntro && !showPlayerGameStage && <TeamResources team={gameState?.team} />}
+        {!isIntro && !showPlayerGameStage && !showHostQuestionStage && <TeamResources team={gameState?.team} />}
 
-        {!isIntro && !isGameOver && !showPlayerGameStage && (
+        {!isIntro && !isGameOver && !showPlayerGameStage && !showHostQuestionStage && (
           <RespondentBanner
             respondent={round?.respondent}
             superblitz={round?.kind === 'superblitz'}
@@ -242,13 +258,9 @@ function GameApp({ entrypoint }) {
           <div className="w-full flex justify-center mb-4">
             <div className="w-full">
               <AdminQuestionPanel
-                key={questionPanelKey}
-                adminQuestion={adminQuestion}
+                adminQuestion={currentAdminQuestion}
                 phase={phase}
-                sharedMedia={sharedMedia}
-                blackbox={blackbox}
-                volume={effectiveMediaVolume}
-                addNotification={addNotification}
+                controller={questionMedia}
               />
             </div>
           </div>
@@ -268,8 +280,8 @@ function GameApp({ entrypoint }) {
           </div>
         )}
       </div>
-
-      {isAdmin && (
+  );
+  const hostControls = isAdmin ? (
         <AdminControls
           gameState={gameState}
           gameSettings={gameSettings}
@@ -282,7 +294,26 @@ function GameApp({ entrypoint }) {
           currentGameMode={currentGameMode}
           gameModeLoading={gameModeLoading}
           onGameModeChange={changeCurrentGameMode}
+          questionMode={showHostQuestionStage}
+          statusPanel={showHostQuestionStage ? <HostQuestionStatus gameState={gameState} /> : null}
+          mediaPanel={showHostQuestionStage ? <AdminMediaPanel controller={questionMedia} /> : null}
         />
+  ) : null;
+
+  return (
+    <div
+      className={`min-h-screen p-4 text-white relative ${
+        showHostQuestionStage
+          ? 'pt-16'
+          : 'flex flex-col lg:flex-row lg:items-start lg:justify-center gap-8'
+      } ${isAdmin ? 'bg-indigo-950' : 'bg-slate-900'}`}
+    >
+      {notificationsPanel}
+      {userHeader}
+      {showHostQuestionStage ? (
+        <HostQuestionLayout sidebar={hostControls}>{mainStage}</HostQuestionLayout>
+      ) : (
+        <>{mainStage}{hostControls}</>
       )}
     </div>
   );

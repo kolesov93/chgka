@@ -1,26 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ENTRYPOINT_ADMIN_HISTORY,
   entrypointLoginSubtitle,
   isAdminEntrypoint,
 } from '../entrypoint';
 import { MAX_PARTICIPANTS_PER_GROUP } from '../participants';
+import { useLoginRequest } from '../hooks/useLoginRequest';
 
 
 function PlayerLoginForm({ socket }) {
   const [names, setNames] = useState(['']);
-  const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    function onJoinFailed(data) {
-      setIsSubmitting(false);
-      setError(data?.message || 'Ошибка подключения');
-    }
-
-    socket.on('join_failed', onJoinFailed);
-    return () => socket.off('join_failed', onJoinFailed);
-  }, [socket]);
+  const { error, setError, isSubmitting, submit } = useLoginRequest(socket, 'player');
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -30,9 +20,7 @@ function PlayerLoginForm({ socket }) {
       return;
     }
 
-    setIsSubmitting(true);
-    setError('');
-    socket.emit('join_game', { participants: normalizedNames });
+    submit({ participants: normalizedNames });
   };
 
   const updateName = (index, value) => {
@@ -113,28 +101,9 @@ function PlayerLoginForm({ socket }) {
 
 function AdminLoginForm({ socket, historyOnly = false }) {
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    function onAuthSuccess() {
-      setIsSubmitting(false);
-      setPassword('');
-      setError('');
-    }
-
-    function onAuthFailed(data) {
-      setIsSubmitting(false);
-      setError(data?.message || 'Неверный пароль');
-    }
-
-    socket.on('auth_success', onAuthSuccess);
-    socket.on('auth_failed', onAuthFailed);
-    return () => {
-      socket.off('auth_success', onAuthSuccess);
-      socket.off('auth_failed', onAuthFailed);
-    };
-  }, [socket]);
+  const { error, setError, isSubmitting, submit } = useLoginRequest(
+    socket, 'admin', () => setPassword(''),
+  );
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -144,9 +113,7 @@ function AdminLoginForm({ socket, historyOnly = false }) {
       return;
     }
 
-    setIsSubmitting(true);
-    setError('');
-    socket.emit('authenticate_admin', {
+    submit({
       password: normalizedPassword,
       ...(historyOnly ? { client_kind: 'history' } : {}),
     });

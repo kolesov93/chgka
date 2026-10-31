@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import {
   LIVE_OPS_PHASES,
@@ -10,6 +10,7 @@ import { phaseLabel, questionKindLabel, responseMessage } from '../uiText';
 import { creditRecoveryValue } from '../gameMinutes';
 import { CurrentGameModeControl } from './CurrentGameModeControl';
 import { EndMeetingControl } from './EndMeetingControl';
+import { GameLog } from './GameLog';
 
 const buttonClass = 'rounded px-2 py-2 text-[10px] font-bold uppercase tracking-wider transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 
@@ -19,8 +20,10 @@ export function LiveOpsPanel({
   currentGameMode,
   gameModeLoading,
   onGameModeChange,
+  logs = [],
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const contentId = useId();
   const [znatoki, setZnatoki] = useState(String(gameState?.score?.znatoki ?? 0));
   const [tv, setTv] = useState(String(gameState?.score?.tv ?? 0));
   const [sector, setSector] = useState(String(gameState?.round?.sector ?? gameState?.current_sector ?? 1));
@@ -142,15 +145,17 @@ export function LiveOpsPanel({
     <div className="rounded-lg border border-red-900/70 bg-red-950/20">
       <button
         type="button"
+        aria-expanded={isOpen}
+        aria-controls={contentId}
         onClick={() => setIsOpen((current) => !current)}
         className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold uppercase tracking-widest text-red-300 hover:bg-red-950/30"
       >
         <span>⚠ Восстановление игры</span>
-        <span>{isOpen ? '▲' : '▼'}</span>
+        <span aria-hidden="true">{isOpen ? '▲' : '▼'}</span>
       </button>
 
       {isOpen && (
-        <div className="border-t border-red-900/60 p-3 flex flex-col gap-4">
+        <div id={contentId} className="border-t border-red-900/60 p-3 flex min-w-0 flex-col gap-4">
           <CurrentGameModeControl
             mode={currentGameMode}
             loading={gameModeLoading}
@@ -159,8 +164,8 @@ export function LiveOpsPanel({
 
           <div>
             <div className="text-[10px] uppercase font-bold text-slate-500 mb-2">Точный счёт</div>
-            <div className="grid grid-cols-[1fr_auto_1fr_auto] gap-2 items-end">
-              <label className="text-[10px] text-slate-400">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] gap-2 items-end">
+              <label className="min-w-0 text-[10px] text-slate-400">
                 Знатоки
                 <input
                   type="number"
@@ -172,7 +177,7 @@ export function LiveOpsPanel({
                 />
               </label>
               <span className="pb-1 text-slate-600">:</span>
-              <label className="text-[10px] text-slate-400">
+              <label className="min-w-0 text-[10px] text-slate-400">
                 Телезрители
                 <input
                   type="number"
@@ -193,8 +198,8 @@ export function LiveOpsPanel({
             <div className="text-[10px] uppercase font-bold text-slate-500 mb-2">
               Игровые минуты
             </div>
-            <div className="grid grid-cols-[1fr_2fr_auto] items-end gap-2">
-              <label className="text-[10px] text-slate-400">
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] items-end gap-2">
+              <label className="min-w-0 text-[10px] text-slate-400">
                 Банк
                 <input
                   type="number"
@@ -204,7 +209,7 @@ export function LiveOpsPanel({
                   className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-white"
                 />
               </label>
-              <label className="text-[10px] text-slate-400">
+              <label className="min-w-0 text-[10px] text-slate-400">
                 Кредит
                 <select
                   value={creditState}
@@ -274,7 +279,7 @@ export function LiveOpsPanel({
               <select
                 value={sector}
                 onChange={(event) => setSector(event.target.value)}
-                className="flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-white"
+                className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-white"
               >
                 {Array.from({ length: 13 }, (_, index) => index + 1).map((sectorId) => (
                   <option key={sectorId} value={sectorId}>
@@ -358,7 +363,7 @@ export function LiveOpsPanel({
                   max="600"
                   value={customSeconds}
                   onChange={(event) => setCustomSeconds(event.target.value)}
-                  className="flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+                  className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
                 />
                 <button type="button" onClick={applyCustomTimer} className={`${buttonClass} bg-slate-700 hover:bg-slate-600 text-white`}>
                   Установить
@@ -377,6 +382,11 @@ export function LiveOpsPanel({
               Скрыть медиа
             </button>
           </div>
+
+          <section aria-label="Журнал игры" className="border-t border-red-900/60 pt-3">
+            <h3 className="mb-2 text-[10px] font-bold uppercase text-slate-500">Журнал игры</h3>
+            <GameLog logs={logs} />
+          </section>
         </div>
       )}
     </div>

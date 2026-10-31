@@ -32,6 +32,13 @@ FastAPI + python-socketio (backend/main.py)
 - `frontend/src/hooks/useGameSession.js` owns session restore, shared server state, the current player-group identity, players, pack/admin data, notifications, logout, and non-audio socket listeners. It stamps server timer snapshots with their local receipt time; captain permissions still come only from the backend.
 - `frontend/src/hooks/useDiscussionTimer.js` owns the admin countdown and one-shot local ten-second notification; `useSocketSoundEvents.js` bridges sound events to `useGameSound.js`.
 - `frontend/src/hooks/useSoundFade.js` derives one reconnect-aware emergency fade multiplier from the server sound-control snapshot. Shared media, effects, and the wheel consume that multiplier; the wheel also retains its intrinsic end-of-spin fade.
+- `frontend/src/hooks/useAdminQuestionMedia.js` owns host-only preview selection,
+  image resolution and answer-media confirmation, scoped by spin/round/part.
+  `AdminQuestionPanel` renders only question text and inline thumbnails;
+  `AdminMediaPanel` renders the private preview and the independently mounted
+  current broadcast. Choosing a preview never replaces or interrupts the
+  synchronized broadcast element. Both consume the same controller and the
+  existing socket; no extra connection is created.
 - `frontend/src/components/` contains the shared intro screen with host-only speech/navigation, the admin question/media panel with private inline image thumbnails and black-box controls, synchronized black-box audio/static player screen, the shared respondent and team-resource banners, captain strategy controls, grouped participant roster, the shared final/award presentation, the central host-only award ballot, the persistent collapsed personal-question panel immediately above recovery controls, normal admin controls with the director-sound block, the standalone admin-only `/admin/history` screen with its own teal page/login background, the separate danger-styled Live Ops recovery panel containing the in-game regular/debug correction control, shared-media renderer, header/notifications, table, login, waiting room, score, and log views.
 - Runtime UI does not use browser-native `confirm`, `alert`, or `prompt`. Ordinary actions emit immediately; early publication of answer-section media uses a token-bound inline confirmation in the admin media panel, while a kicked player receives the server explanation through the persistent login `sessionNotice`. The captain-request modal remains application-owned game UI.
 - `frontend/src/participants.js` owns pure participant-group counts and the approved physical-participant options used by the host selector.
@@ -70,6 +77,18 @@ sections.
 UI components may emit existing user actions through the shared socket, but they do not create connections or own session restoration. The decomposition preserves the existing Socket.IO event names, payloads, and flat `state_update` contract.
 
 During ordinary player gameplay, desktop viewports use a two-column stage: the height-constrained square table/shared presentation is on the left, while score, team resources, respondent and captain controls form a right information rail. The table uses available `dvh` rather than scaling the entire application. Below the desktop breakpoint the same semantic blocks return to one vertical column with normal scrolling; text and controls are never transformed or browser-zoomed to force a fit.
+
+During host question reading, discussion, team answer and post-round review,
+`HostQuestionLayout` puts the text on the left and a 420px console on the right.
+The console contains compact graphical score/current phase, phase actions,
+media, sound, collapsed participant administration, personal questions and
+recovery. `ResizeObserver` and viewport resize enable sticky positioning only
+when the whole console fits between 16px viewport margins; taller consoles
+and viewports below 1024px use normal page scrolling, without a clipped or
+independently scrolling sidebar. Participant admission counts remain visible
+when collapsed; respondent selection remains in the main phase actions. Wheel
+controls exist only in `PRE_ROUND`, while the live log is inside the recovery
+disclosure. These visibility changes do not change logging or game rules.
 
 ### Backend
 
@@ -296,9 +315,24 @@ so browser cache can reuse accepted bytes. Prefetch failure never changes the
 existing on-demand render fallback, and future/unselected question content is
 not included in the manifest.
 
+The selected-round catalog deliberately includes answer and other section
+media. Admitted players receive usable bytes before the host presents them;
+they could inspect those bytes through browser tools. This is the user's
+explicitly accepted trade-off for a trusted friends-only game on weak networks
+(reaffirmed 2026-10-31), not an anti-cheating guarantee. Question/answer HTML
+remains admin-only, and unselected questions are not prefetched.
+
 Players receive no native playback controls. Browser autoplay restrictions are handled by a local permission button, which does not change server playback state. Stop and natural completion reset audio/video to the beginning while keeping it visible; hide removes it. Shared audio/video participates in the global server-synchronized sound fade; private preview does not. A shared token remains fetchable beyond the normal ten-minute private TTL only while it is the exact active item in the exact current round/part context; hide, replacement, and context transitions revoke that exception. Inline image thumbnails and the larger media block reuse one private token and never change player presentation without the explicit share action. Duration extraction, server-side end timers, and automatic playlists remain out of scope.
 
 ## Persistence and concurrency
+
+The history session list is paginated server-side in batches of 50, ordered
+by `created_at DESC, id DESC`, within the selected mode filter. Responses
+include `page`, `page_size`, `total` and `total_pages`; an out-of-range positive
+page is clamped to the last available page. Filter changes reset to page one.
+Request generations discard stale list/detail replies, including while a
+session is being reclassified. Aggregates and complete session event detail
+are independent of this list pagination.
 
 The complete game-session/event journal is durable SQLite data at `CHGKA_DB_PATH`. The first journaled lobby event creates a session, game start/opening marks it active, final score marks it completed, reset closes it and starts a new session, and a host-ended unfinished meeting is marked `ended`. On process startup, an older lobby/active session is marked interrupted. Each accepted event is inserted and committed before its Socket.IO broadcast. The live 50-line log is only a projection of these durable events.
 
@@ -307,6 +341,27 @@ Sessions have one `regular|debug` mode. Development creates each new session as 
 All other mutable runtime data remains process-local. A backend restart still loses the current game state, players, connection/admin tokens, media tokens, volume, sound-control generation, and the live log projection. It does not resume an interrupted game from SQLite.
 
 Admin authentication is also process-local. The backend accepts one active opaque token with a fixed, non-sliding TTL (12 hours by default); a new password login, explicit logout, expiry, or backend restart revokes the old session. The browser stores it in `localStorage` for reconnect, but the backend validates the token again for every privileged event. Player reconnect tokens keep their previous untimed in-memory lifecycle and never grant admin rights.
+
+`AdminLoginLimiter` permits five failed password comparisons within 60 seconds
+per source, then rejects new attempts for a fixed 60-second cooldown. Success
+clears that source's failures; blocked requests do not extend the cooldown.
+At most 4096 source records are retained. Token restore and authorized actions
+do not pass through this limiter. Development uses the direct ASGI peer;
+production uses only the validated `X-CHGKA-Client-IP` overwritten by container
+Nginx from the host's overwritten `X-Real-IP`. Missing metadata falls back to
+the Socket.IO SID. This assumes loopback-only frontend and internal backend;
+devices behind one NAT share the password limit.
+
+Both login forms share `useLoginRequest`/`createLoginRequest`: a pending
+attempt ends on success, failure, connection loss or a 15-second response
+timeout. Offline submits are not buffered, and no automatic retry can replay
+an already accepted join. Token-based session restoration remains separate.
+Shared audio/video applies the current volume in its React ref callback,
+before playback effects run on each newly mounted source/type, including at
+zero volume. Headless Chromium regression tests mount the real login, media,
+history and host console components (including the host App composition) with
+a controlled socket; `npm run test:browser` runs
+locally and in CI, without a live game database.
 
 Socket.IO handlers are asynchronous and can overlap. UI button disabling is not a concurrency boundary. Core game and recovery handlers therefore call synchronous transitions before their first network await. Repeated scoring is rejected by the changed phase, strategic timer actions validate the current timer generation before an atomic phase/bank mutation, intro navigation validates the expected slide index, and spin completion is accepted only for the current `spin_id`; reset and recovery cancellation both advance that generation.
 
