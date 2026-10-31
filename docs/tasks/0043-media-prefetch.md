@@ -40,11 +40,16 @@ flow progress bar и сохранить текущую on-demand загрузк�
 | «Во время intro» | от `game_started`/`PHASE_INTRO` до первого другого phase | backend state machine + подтверждение пользователя |
 | «Фото авторов» | parsed `author_photo` секторов 1–12, включая три части blitz/superblitz | production pack parser |
 | «Выбранный вопрос» | `wheel.playing_sector` и ожидаемый `(sector, kind, part=0)` текущего `spin_id` | `transition_start_spin` |
-| «Media вопроса» | `CurrentMedia` из exact expected round catalog; текст/ответ в manifest отсутствуют | `backend/media.py` |
+| «Media вопроса» | `CurrentMedia` из exact expected round catalog, включая media ответа; текст/HTML вопроса и ответа в manifest отсутствуют | `backend/media.py` |
 | «Готово» | HTTP body полностью прочитан без ошибки до момента измерения | browser fetch + benchmark diagnostics |
 | «Fallback» | тот же stable/token URL продолжает работать через обычный render при miss/error | текущий frontend media flow |
 
 ## Зафиксированные решения
+
+- Уточнение пользователя от 2026-10-31: выбранные media, включая media ответа,
+  намеренно загружаются игрокам заранее. Возможность посмотреть эти байты через
+  DevTools принимается для дружеской игры ради слабой сети. HTML ответа остаётся
+  admin-only; отсутствие HTML в manifest не означает скрытность файлов ответа.
 
 - Не загружать media невыбранных вопросов и не вводить шифрование в этой задаче.
 - Не считать discussion «свободной сетью» и не выполнять там отдельную

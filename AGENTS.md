@@ -33,6 +33,8 @@ Frontend checks, from `frontend/`:
 ```bash
 npm ci
 npm test
+npx playwright install chromium
+npm run test:browser
 npm run build
 ```
 
@@ -49,7 +51,11 @@ Development startup is documented in `README.md`. The backend requires `QUESTION
 - The backend is authoritative for game state and phase transitions.
 - Internal runtime state is `AppState`, split into `game`, `wheel`, `timer`, `presentation`, `pack`, and `logs`.
 - `public_game_state()` is the compatibility boundary for the existing flat `state_update` Socket.IO payload. Change that wire contract only as an explicit migration.
-- Question text and answers are admin-only and travel separately through `admin_question`.
+- Question text and answer text are admin-only and travel separately through `admin_question`.
+- Selected-round media, including answer media, is intentionally prefetched to
+  admitted players for weak networks. The user accepts early inspection of
+  those bytes in this trusted friends-only game; this is not a tournament
+  anti-cheating boundary. Keep unselected questions outside prefetch.
 - Keep the frontend Socket.IO singleton and backend URL construction in `frontend/src/socket.js`. Session event wiring belongs in `useGameSession`; do not create additional socket connections inside UI components.
 - Keep Socket.IO handlers focused on authorization, input validation, transition invocation, and emits. Put game rules in testable synchronous functions/services, not directly in handlers.
 - Treat spin completion, reset, scoring, reconnect, and repeated admin actions as concurrent scenarios even when the UI normally serializes them.
@@ -63,8 +69,11 @@ Development startup is documented in `README.md`. The backend requires `QUESTION
   uncommitted development code, run development servers, or use it for test
   workloads; development and pre-release verification belong on the local
   machine and in CI.
-- The default admin password and wildcard CORS are development behavior, not acceptable production defaults.
-- Raw Markdown HTML is not safe for untrusted packs. Public deployment requires an explicit sanitization decision.
+- Credentials and origins are explicit configuration; `admin123` belongs only
+  to the development Compose file. Production validates a stronger password
+  and exact HTTPS origins, and wildcard CORS is rejected.
+- Markdown HTML is sanitized by the existing `nh3` allowlist. Preserve that
+  boundary when changing pack rendering.
 - Production is deployed under `/chgka/` with same-origin HTTPS/WSS, an exact origin allowlist and external secret injection. Keep root-path localhost behavior for development unless a task explicitly changes deployment routing.
 
 ## Change discipline

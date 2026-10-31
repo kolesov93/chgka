@@ -109,6 +109,23 @@ If validation fails, do not reload. Restore the site backup and run `nginx -t`
 again. The CHGKA include does not replace or rename the existing `/movieclub`,
 `/books`, `/podcasts`, or root locations.
 
+## Password-attempt protection and proxy trust
+
+Five wrong passwords in 60 seconds trigger a fixed 60-second cooldown for
+that source IP. Existing token restore and authorized game/history operations
+are unaffected. Devices behind one NAT share this limit; its bounded in-memory
+state is cleared on backend restart. This complements the existing handshake
+limits, not a replacement for a strong password.
+
+The host Socket.IO location overwrites `X-Real-IP` with `$remote_addr`.
+Container Nginx overwrites `X-CHGKA-Client-IP` using that trusted header; the
+production backend uses only this dedicated header, never arbitrary XFF.
+Keep frontend published on loopback and backend unpublished. Exposing either
+directly changes this trust boundary and requires revisiting the configuration.
+Missing or invalid trusted metadata falls back to per-socket throttling, so
+broken proxy configuration weakens protection rather than locking out all
+users as one shared proxy address. No new environment variable is required.
+
 ## Backup
 
 `deployment/backup.sh` uses SQLite's online backup API, validates the copy with
