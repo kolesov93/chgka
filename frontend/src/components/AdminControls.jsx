@@ -1,4 +1,6 @@
-import { GameLog } from './GameLog';
+import { useId, useState } from 'react';
+import { createPortal } from 'react-dom';
+
 import { IntroHostControls } from './IntroHostControls';
 import { LiveOpsPanel } from './LiveOpsPanel';
 import { EndMeetingControl } from './EndMeetingControl';
@@ -31,7 +33,12 @@ export function AdminControls({
   currentGameMode,
   gameModeLoading,
   onGameModeChange,
+  questionMode = false,
+  statusPanel = null,
+  mediaPanel = null,
 }) {
+  const [participantsOpen, setParticipantsOpen] = useState(false);
+  const participantsPanelId = useId();
   const usedQuestions = gameState?.used_questions || [];
   const phase = gameState?.phase || 'LOGIN';
   const isIntro = phase === 'INTRO';
@@ -187,8 +194,8 @@ export function AdminControls({
   );
 
   return (
-    <div className="w-full lg:w-[600px] flex flex-col gap-4">
-      {strategyRequest && (
+    <div className={`w-full min-w-0 flex flex-col ${questionMode ? 'gap-2' : 'lg:w-[600px] gap-4'}`}>
+      {strategyRequest && createPortal(
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
           <div
             role="dialog"
@@ -234,9 +241,16 @@ export function AdminControls({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
-      <div className="bg-slate-800 p-4 rounded-xl shadow-2xl border border-slate-700 flex flex-col gap-6 sticky top-4">
+      <section
+        aria-label="Панель ведущего"
+        data-testid="admin-controls"
+        className={`bg-slate-800 rounded-xl shadow-2xl border border-slate-700 flex min-w-0 flex-col ${
+          questionMode ? 'gap-2 p-3' : 'gap-6 p-4 sticky top-4'
+        }`}
+      >
         <div className="flex justify-between items-center border-b border-slate-700 pb-2">
           <span className="text-sm font-bold text-slate-400 uppercase">Панель ведущего</span>
           <div className="flex gap-2">
@@ -249,9 +263,11 @@ export function AdminControls({
           </div>
         </div>
 
+        {questionMode && statusPanel}
+
         {isIntro && <IntroHostControls intro={gameState?.intro} />}
 
-        {!isGameOver && !isIntro && (
+        {isPreRound && (
           <div className="flex flex-col gap-3 border border-slate-700 p-3 rounded bg-slate-900/30">
           <div className="text-xs text-yellow-600 uppercase font-bold tracking-widest text-center">
             Управление Волчком
@@ -293,7 +309,10 @@ export function AdminControls({
         )}
 
         {!isIntro && (
-          <div className="border border-slate-700 p-3 rounded bg-slate-900/30">
+          <div
+            data-testid="host-phase-controls"
+            className={`border border-slate-700 rounded bg-slate-900/30 ${questionMode ? 'p-2' : 'p-3'}`}
+          >
             <div className="w-full">
             {isQuestionReading && (
               <>
@@ -498,11 +517,14 @@ export function AdminControls({
           </div>
         )}
 
-        <div className="bg-slate-900/50 p-3 rounded-lg border border-slate-700 flex flex-col gap-3">
+        {questionMode && mediaPanel}
+
+        <div className={`bg-slate-900/50 rounded-lg border border-slate-700 flex flex-col ${questionMode ? 'gap-2 p-2' : 'gap-3 p-3'}`}>
           <div className="flex items-center gap-3">
             <span className="text-xs text-slate-500 uppercase font-bold">Звук</span>
             <input
               type="range"
+              aria-label="Общая громкость"
               min="0"
               max="1"
               step="0.05"
@@ -534,24 +556,35 @@ export function AdminControls({
           </div>
         </div>
 
-        <div className="border border-slate-700 p-3 rounded bg-slate-900/30">
-          <div className="text-xs text-slate-500 uppercase font-bold tracking-widest mb-2">
-            Игроки ({approvedPlayerCount})
-            {pendingPlayerCount > 0 && (
-              <span className="text-yellow-500 ml-2">+ {pendingPlayerCount} ожидают</span>
+        <section className="border border-slate-700 rounded bg-slate-900/30">
+          <button
+            type="button"
+            aria-expanded={participantsOpen}
+            aria-controls={participantsPanelId}
+            onClick={() => setParticipantsOpen((current) => !current)}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-bold uppercase tracking-widest text-slate-400 hover:bg-slate-800/60"
+          >
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span>Игроки ({approvedPlayerCount})</span>
+              {pendingPlayerCount > 0 && (
+                <span className="text-yellow-500">+ {pendingPlayerCount} ожидают</span>
+              )}
+            </span>
+            <span aria-hidden="true" className="shrink-0">{participantsOpen ? '▲' : '▼'}</span>
+          </button>
+          <div id={participantsPanelId} hidden={!participantsOpen} className="space-y-1 border-t border-slate-700 p-2">
+            {participantsOpen && (
+              <ParticipantRoster
+                groups={groups}
+                captain={captain}
+                compact
+                onSelectCaptain={selectCaptain}
+                onApprove={(group) => socket.emit('admin_approve', { group_id: group.group_id })}
+                onKick={kickGroup}
+              />
             )}
           </div>
-          <div className="space-y-1 max-h-40 overflow-y-auto">
-            <ParticipantRoster
-              groups={groups}
-              captain={captain}
-              compact
-              onSelectCaptain={selectCaptain}
-              onApprove={(group) => socket.emit('admin_approve', { group_id: group.group_id })}
-              onKick={kickGroup}
-            />
-          </div>
-        </div>
+        </section>
 
         <div className="flex flex-col gap-2 border-t border-slate-700 pt-2">
           <PersonalQuestionsPanel
@@ -560,6 +593,7 @@ export function AdminControls({
           />
           <LiveOpsPanel
             gameState={gameState}
+            logs={gameState?.logs}
             addNotification={addNotification}
             currentGameMode={currentGameMode}
             gameModeLoading={gameModeLoading}
@@ -567,10 +601,7 @@ export function AdminControls({
           />
         </div>
 
-        <div className="pt-2 border-t border-slate-700">
-          <GameLog logs={gameState?.logs} />
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

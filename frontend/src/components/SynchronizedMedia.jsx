@@ -9,7 +9,7 @@ import {
 } from '../mediaPlayback';
 
 
-export function SynchronizedMedia({ media, volume = 1, onEnded, source = null }) {
+export function SynchronizedMedia({ media, volume = 1, onEnded, source = null, compact = false }) {
   const elementRef = useRef(null);
   const snapshotReceivedAtRef = useRef(Date.now());
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
@@ -81,7 +81,7 @@ export function SynchronizedMedia({ media, volume = 1, onEnded, source = null })
           key={media.media_id}
           {...commonProps}
           playsInline
-          className="max-h-[520px] w-full rounded bg-black object-contain"
+          className={`${compact ? 'max-h-[140px]' : 'max-h-[520px]'} w-full rounded bg-black object-contain`}
         />
       ) : (
         <audio key={media.media_id} {...commonProps} />

@@ -7,7 +7,7 @@ completed decisions and verification history live in `docs/tasks/`.
 
 - Baseline `main`: `0ad784a` (performance epic closure). Its working tree was
   clean at the fresh review; local `origin/main` points to the same commit.
-- Active task: `0046-review-fixes`, branch `task/review-fixes`, implemented
+- Previous task: `0046-review-fixes`, branch `task/review-fixes` (`08f06e4`), implemented
   and locally verified; waiting for user smoke. Shared-media replacements
   preserve volume, login forms recover after disconnect/15-second timeout,
   password attempts have a bounded per-source cooldown, and history has
@@ -18,6 +18,19 @@ completed decisions and verification history live in `docs/tasks/`.
   config validations passed. Browser regressions are now included in CI;
   remote CI has not yet run for this branch. See task 0046 for commands and
   the exact focused smoke checklist.
+- Active task: `0047-host-question-console`, branch `task/host-question-console`,
+  stacked on task 0046. The host question text occupies the left column; compact
+  score/phase, actions and media occupy a 420px right console. The console sticks
+  only when its full height fits. Participant administration is collapsed by
+  default, pending counts remain visible, wheel controls appear only between
+  questions, and the live log is inside recovery. Private preview selection
+  is independent of the current broadcast. Backend, player layout and private
+  packs are unchanged. Waiting for user smoke; neither task is merged/deployed.
+- Combined local checks for tasks 0046–0047: 361 backend tests, 30 frontend
+  test files, 28 Chromium regressions, root and `/chgka/` production builds.
+  The actual host App's standard reading console fits 1366×768; expanded/tall
+  states and narrower windows fall back to normal scrolling. See task 0047
+  for verification details and the exact current smoke checklist.
 - Selected-round prefetch, including answer media, is intentional. The user
   reaffirmed this on 2026-10-31: weak-network responsiveness takes precedence
   over preventing friends from inspecting prefetched bytes in DevTools. Do
@@ -62,7 +75,7 @@ completed decisions and verification history live in `docs/tasks/`.
   configuration and must not appear in public Git. Follow `deployment/README.md`
   for committed releases, backup, update, rollback and logs.
 - The VPS is a release/deploy target only. All development and pre-release
-  tests stay local or in CI. Task 0046 does not deploy or change the VPS.
+  tests stay local or in CI. Tasks 0046–0047 do not deploy or change the VPS.
 
 ## Intentional limits and backlog
 
@@ -82,9 +95,9 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Next continuation
 
-1. Run the focused host/player smoke in task 0046; no implementation remains
-   unless acceptance reveals another issue.
-2. After acceptance, merge the task into `main`, publish and confirm CI.
+1. Run the focused host-console smoke in task 0047 and finish any outstanding
+   acceptance checks from task 0046. The new branch contains both tasks.
+2. After acceptance, merge the combined branch into `main`, publish and confirm CI.
 3. Deploy the accepted committed revision through the runbook, complete
    production smoke, then tag that accepted revision `v0.1.0`.
 4. Choose further work from `ROADMAP.md`; no new feature blocks the practical
