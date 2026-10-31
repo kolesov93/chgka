@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { mediaUrl } from '../socket';
+import { mediaUrl } from '../mediaUrls';
 import {
   normalizedVolume,
   playbackEndedPayload,
@@ -13,6 +13,13 @@ export function SynchronizedMedia({ media, volume = 1, onEnded, source = null })
   const elementRef = useRef(null);
   const snapshotReceivedAtRef = useRef(Date.now());
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
+
+  const attachElement = useCallback((element) => {
+    elementRef.current = element;
+    // A keyed source/type change mounts a fresh element with volume=1.
+    // Set the host volume before the synchronization effect can call play().
+    if (element) element.volume = normalizedVolume(volume);
+  }, [volume]);
 
   const synchronize = useCallback(() => {
     const element = elementRef.current;
@@ -46,10 +53,6 @@ export function SynchronizedMedia({ media, volume = 1, onEnded, source = null })
   }, [media]);
 
   useEffect(() => {
-    if (elementRef.current) elementRef.current.volume = normalizedVolume(volume);
-  }, [volume]);
-
-  useEffect(() => {
     snapshotReceivedAtRef.current = Date.now();
     synchronize();
   }, [synchronize]);
@@ -64,7 +67,7 @@ export function SynchronizedMedia({ media, volume = 1, onEnded, source = null })
   };
 
   const commonProps = {
-    ref: elementRef,
+    ref: attachElement,
     src: source || mediaUrl(media.media_id),
     preload: 'auto',
     onLoadedMetadata: synchronize,
