@@ -1,7 +1,9 @@
 # Task 0046: review follow-up fixes
 
 Branch: `task/review-fixes`.
-Status: implemented and verified locally; awaiting user smoke (2026-10-31).
+Status: locally verified and merged into `main` with task 0047 at the user's
+request (2026-10-31). Separate completion of this task's manual checklist was
+not explicitly recorded; keep it for release acceptance. No push or deployment.
 
 ## Context and scope
 
@@ -78,8 +80,9 @@ On the combined branch, locally on 2026-10-31:
   nonsecret test values and `/dev/null` env. The unchanged Compose files were
   validated from the main checkout because Snap Docker cannot see `/tmp`
   worktrees. No containers or VPS operations were used for these checks.
-- `git diff --check` passed. Remote CI and human audiovisual smoke remain for
-  acceptance; this task does not push, deploy or merge into main.
+- `git diff --check` passed. Remote CI and this task's manual acceptance are
+  not explicitly verified in the conversation. The stacked implementation was
+  subsequently merged with task 0047 at the user's request; no push or deployment.
 
 ## Focused smoke (local, test game)
 

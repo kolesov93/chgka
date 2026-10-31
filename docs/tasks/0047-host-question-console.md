@@ -1,7 +1,8 @@
 # Task 0047: host question console
 
 Branch: `task/host-question-console`, stacked on `task/review-fixes` (`08f06e4`).
-Status: implemented and locally verified; waiting for user smoke, 2026-10-31.
+Status: accepted by the user and merged locally into `main`, 2026-10-31.
+The merge also includes the underlying task 0046. No push or deployment.
 
 ## Accepted scope
 
@@ -70,8 +71,9 @@ Status: implemented and locally verified; waiting for user smoke, 2026-10-31.
 - Inspected Chromium screenshots at 1366×768, including the entire pinned
   console after scrolling, and the bottom of expanded recovery. Automated
   viewport checks additionally cover 1440×900, 960×720 and max-width at 1920px.
-- Actual audible playback/fade and live two-client acceptance remain manual.
-  Remote CI, merge and deployment have not been performed for this task.
+- Actual audible playback/fade and live two-client acceptance are manual.
+  The user accepted the result and requested the merge on 2026-10-31.
+  Remote CI is not yet verified; no push or deployment was performed.
 
 ## Smoke
 

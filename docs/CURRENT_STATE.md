@@ -5,32 +5,31 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Current work
 
-- Baseline `main`: `0ad784a` (performance epic closure). Its working tree was
-  clean at the fresh review; local `origin/main` points to the same commit.
-- Previous task: `0046-review-fixes`, branch `task/review-fixes` (`08f06e4`), implemented
-  and locally verified; waiting for user smoke. Shared-media replacements
+- Tasks `0046-review-fixes` (`08f06e4`) and `0047-host-question-console`
+  (`6de3a42`) are merged into local `main`. On 2026-10-31 the user accepted
+  the host console and requested merging the stacked branch. No new runtime
+  changes were introduced during merge; the handoff/task statuses were updated.
+- Task 0046: shared-media replacements
   preserve volume, login forms recover after disconnect/15-second timeout,
   password attempts have a bounded per-source cooldown, and history has
-  50-session pages with stale-response guards. Main is not merged or deployed.
-- Checks on the combined branch on 2026-10-31: 361 backend tests with warnings
-  treated as errors, 30 frontend test files, 10 Chromium component regressions,
-  root and `/chgka/` production builds, sample-pack validation and both Compose
-  config validations passed. Browser regressions are now included in CI;
-  remote CI has not yet run for this branch. See task 0046 for commands and
-  the exact focused smoke checklist.
-- Active task: `0047-host-question-console`, branch `task/host-question-console`,
-  stacked on task 0046. The host question text occupies the left column; compact
+  50-session pages with stale-response guards. See task 0046 for the original
+  verification record and focused smoke checklist; separate completion of its
+  manual checklist was not explicitly recorded before the combined merge.
+- Task 0047: the host question text occupies the left column; compact
   score/phase, actions and media occupy a 420px right console. The console sticks
   only when its full height fits. Participant administration is collapsed by
   default, pending counts remain visible, wheel controls appear only between
   questions, and the live log is inside recovery. Private preview selection
   is independent of the current broadcast. Backend, player layout and private
-  packs are unchanged. Waiting for user smoke; neither task is merged/deployed.
+  packs are unchanged by this UI task.
 - Combined local checks for tasks 0046–0047: 361 backend tests, 30 frontend
   test files, 28 Chromium regressions, root and `/chgka/` production builds.
   The actual host App's standard reading console fits 1366×768; expanded/tall
   states and narrower windows fall back to normal scrolling. See task 0047
   for verification details and the exact current smoke checklist.
+- Local sample-pack validation and both Compose config checks also passed
+  during task 0046. Browser regressions are included in CI. The merged revision
+  has not been pushed or deployed by the agent; remote CI is not yet verified.
 - Selected-round prefetch, including answer media, is intentional. The user
   reaffirmed this on 2026-10-31: weak-network responsiveness takes precedence
   over preventing friends from inspecting prefetched bytes in DevTools. Do
@@ -95,9 +94,9 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Next continuation
 
-1. Run the focused host-console smoke in task 0047 and finish any outstanding
-   acceptance checks from task 0046. The new branch contains both tasks.
-2. After acceptance, merge the combined branch into `main`, publish and confirm CI.
+1. Push local `main` and confirm remote CI. No additional host-console smoke
+   is needed merely for this merge: its implementation is unchanged.
+2. Before release, finish any outstanding task 0046 acceptance checks.
 3. Deploy the accepted committed revision through the runbook, complete
    production smoke, then tag that accepted revision `v0.1.0`.
 4. Choose further work from `ROADMAP.md`; no new feature blocks the practical
