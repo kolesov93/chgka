@@ -11,6 +11,7 @@ from game_journal import (
     STATUS_INTERRUPTED,
     STATUS_RESET,
     GameJournal,
+    JournalError,
 )
 
 
@@ -319,6 +320,80 @@ def test_session_mode_filter_is_applied_before_limit(journal_factory):
     assert [item["id"] for item in journal.list_sessions(limit=1)] == [
         "newer-debug-session"
     ]
+
+
+def test_history_pages_keep_stable_order_full_details_and_global_questions(journal_factory):
+    ids = iter(f"session-{index:03d}" for index in range(56))
+    journal = journal_factory(id_factory=lambda: next(ids))
+    # Identical timestamps exercise the deterministic id tie-breaker.
+    journal._clock = lambda: datetime(2026, 10, 31, tzinfo=timezone.utc)
+    for index in range(56):
+        if index:
+            journal.rotate_after_reset({"znatoki": 0, "tv": 0})
+        journal.set_current_mode(MODE_REGULAR if index < 51 else MODE_DEBUG)
+        journal.record_event("player_joined", "Игрок присоединился", {})
+        if index == 0:
+            journal.record_event(
+                "question_opened", "Открыт вопрос",
+                _opened("old-question", title="Старый вопрос", sector=1),
+            )
+            journal.record_event(
+                "personal_question_asked", "Задан личный вопрос",
+                {"question_id": "old-personal", "text": "Вопрос", "name": "Мария"},
+            )
+            for _ in range(60):
+                journal.record_event("note", "Запись журнала", {})
+
+    first = journal.snapshot(mode=MODE_REGULAR)
+    second = journal.snapshot(mode=MODE_REGULAR, page=2)
+    assert first["pagination"] == {
+        "page": 1, "page_size": 50, "total": 51, "total_pages": 2,
+    }
+    assert [session["id"] for session in first["sessions"]] == [
+        f"session-{index:03d}" for index in range(50, 0, -1)
+    ]
+    assert [session["id"] for session in second["sessions"]] == ["session-000"]
+    for snapshot in (first, second):
+        assert snapshot["current_session"]["id"] == "session-055"
+        assert snapshot["current_mode"] == MODE_DEBUG
+        assert [question["question_id"] for question in snapshot["used_questions"]] == [
+            "old-question"
+        ]
+        assert [question["question_id"] for question in snapshot["personal_questions"]] == [
+            "old-personal"
+        ]
+    detail = journal.get_session("session-000")
+    assert len(detail["events"]) == 63
+    assert [event["sequence_number"] for event in detail["events"]] == list(range(1, 64))
+    assert journal.snapshot(mode=MODE_DEBUG)["pagination"]["total"] == 5
+    assert journal.snapshot()["pagination"]["total"] == 56
+
+    journal.set_session_mode("session-000", MODE_DEBUG)
+    corrected = journal.snapshot(mode=MODE_REGULAR, page=2)
+    assert corrected["pagination"] == {
+        "page": 1, "page_size": 50, "total": 50, "total_pages": 1,
+    }
+    assert len(corrected["sessions"]) == 50
+    assert corrected["used_questions"] == []
+    assert corrected["personal_questions"] == []
+
+
+def test_history_empty_filter_and_large_page_are_clamped(journal_factory):
+    journal = journal_factory()
+    journal.mark_started()
+    snapshot = journal.snapshot(mode=MODE_REGULAR, page=10**100)
+    assert snapshot["sessions"] == []
+    assert snapshot["pagination"] == {
+        "page": 1, "page_size": 50, "total": 0, "total_pages": 1,
+    }
+    assert snapshot["current_session"]["id"] == "session-1"
+    assert journal.snapshot(page=10**100)["pagination"]["page"] == 1
+
+
+@pytest.mark.parametrize("page", [None, 0, -1, True, 1.5, "2", [], {}])
+def test_history_rejects_invalid_page(journal_factory, page):
+    with pytest.raises(JournalError, match="Session page"):
+        journal_factory().snapshot(page=page)
 
 
 def test_reset_rotates_session_and_restart_marks_open_session_interrupted(journal_factory):

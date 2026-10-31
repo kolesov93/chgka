@@ -3037,7 +3037,9 @@ async def admin_get_game_history(sid, data=None):
     try:
         return {
             "ok": True,
-            "history": game_journal.snapshot(mode=session_mode),
+            "history": game_journal.snapshot(
+                mode=session_mode, page=payload.get("page", 1),
+            ),
         }
     except JournalError as error:
         return _journal_error_payload(error)
