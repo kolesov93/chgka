@@ -17,7 +17,7 @@ from fastapi import HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
-from auth import AdminTokenStore
+from auth import AdminLoginLimiter, AdminTokenStore, admin_login_source
 from award_voting import (
     AwardVotingError,
     admin_award_snapshot,
@@ -175,6 +175,7 @@ app = socketio.ASGIApp(sio, other_asgi_app=fastapi_app)
 # --- СИСТЕМА АВТОРИЗАЦИИ ---
 # Хранилище единственного активного admin token (в памяти).
 admin_tokens = AdminTokenStore(APP_CONFIG.admin_token_ttl_seconds)
+admin_login_limiter = AdminLoginLimiter()
 
 def generate_admin_token():
     """Генерирует безопасный токен для админа"""
@@ -194,9 +195,24 @@ def revoke_admin_token(token) -> None:
 def _admin_password_matches(password: object) -> bool:
     if not isinstance(password, str):
         return False
+    try:
+        password_bytes = password.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
     return hmac.compare_digest(
-        password.encode("utf-8"),
+        password_bytes,
         APP_CONFIG.admin_password.encode("utf-8"),
+    )
+
+
+async def _emit_admin_login_cooldown(sid: str, retry_after: int) -> None:
+    await sio.emit(
+        "auth_failed",
+        {
+            "message": f"Слишком много неверных попыток. Повторите через {retry_after} с.",
+            "retry_after_seconds": retry_after,
+        },
+        to=sid,
     )
 
 
@@ -1264,8 +1280,18 @@ async def authenticate_admin(sid, data):
     payload = data if isinstance(data, dict) else {}
     password = payload.get('password')
     history_only = payload.get("client_kind") == HISTORY_CLIENT_KIND
+    source = admin_login_source(
+        sid,
+        sio.get_environ(sid) or {},
+        production=not APP_CONFIG.is_development,
+    )
+    retry_after = admin_login_limiter.retry_after(source)
+    if retry_after:
+        await _emit_admin_login_cooldown(sid, retry_after)
+        return
 
     if _admin_password_matches(password):
+        admin_login_limiter.reset(source)
         previous_admins = [
             player.copy()
             for player in players_list
@@ -1344,8 +1370,12 @@ async def authenticate_admin(sid, data):
         await _emit_current_question_to_admins()
         await _emit_admin_award_update(to=sid)
     else:
+        retry_after = admin_login_limiter.record_failure(source)
         logger.warning(f"Failed admin auth attempt from {sid}")
-        await sio.emit('auth_failed', {'message': 'Неверный пароль'}, to=sid)
+        if retry_after:
+            await _emit_admin_login_cooldown(sid, retry_after)
+        else:
+            await sio.emit('auth_failed', {'message': 'Неверный пароль'}, to=sid)
 
 @sio.event
 async def join_game(sid, data):

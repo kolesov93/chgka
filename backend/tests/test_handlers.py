@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 import main
-from auth import AdminTokenStore
+from auth import AdminLoginLimiter, AdminTokenStore
 from game_events import game_event
 from game_journal import (
     MODE_DEBUG,
@@ -37,6 +37,7 @@ class FakeSio:
     def __init__(self, *, yield_on_emit=True):
         self.events = []
         self.sessions = {}
+        self.environ = {}
         self.yield_on_emit = yield_on_emit
 
     async def emit(self, event, data=None, **kwargs):
@@ -49,6 +50,9 @@ class FakeSio:
 
     async def get_session(self, sid):
         return self.sessions.get(sid, {"role": "player"})
+
+    def get_environ(self, sid):
+        return self.environ.get(sid, {})
 
 
 async def _allow_admin(_sid):
@@ -89,6 +93,7 @@ def _authorized_admin(monkeypatch, fake_sio, *, sid="admin"):
 
 @pytest.fixture(autouse=True)
 def _isolated_global_settings(monkeypatch):
+    monkeypatch.setattr(main, "admin_login_limiter", AdminLoginLimiter())
     monkeypatch.setattr(
         main,
         "global_settings",

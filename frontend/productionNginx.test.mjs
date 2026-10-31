@@ -19,3 +19,16 @@ test('production nginx compresses only useful text responses', () => {
   assert.doesNotMatch(types, /audio\//);
   assert.doesNotMatch(types, /video\//);
 });
+
+
+test('websocket proxy overwrites the login-limiter source from the host proxy header', () => {
+  const socketLocation = config.match(/location \^~ \/chgka\/socket\.io\/ \{([\s\S]*?)\n        \}/)?.[1];
+  assert.ok(socketLocation);
+  assert.match(socketLocation, /proxy_set_header X-CHGKA-Client-IP \$http_x_real_ip;/);
+  assert.doesNotMatch(socketLocation, /X-CHGKA-Client-IP \$http_x_chgka_client_ip/);
+
+  const hostConfig = readFileSync(new URL('../deployment/nginx/chgka-location.conf', import.meta.url), 'utf8');
+  const hostSocket = hostConfig.match(/location \^~ \/chgka\/socket\.io\/ \{([\s\S]*?)\n\}/)?.[1];
+  assert.ok(hostSocket);
+  assert.match(hostSocket, /proxy_set_header X-Real-IP \$remote_addr;/);
+});
