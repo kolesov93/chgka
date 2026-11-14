@@ -27,7 +27,18 @@ FastAPI + python-socketio (backend/main.py)
 ### Frontend
 
 - `frontend/src/App.jsx` owns only top-level phase routing and the main page layout.
-- `frontend/src/entrypoint.js` resolves the exact `/play`, `/admin`, and `/admin/history` entrypoints before React renders and owns their document titles/login subtitles. `/`, trailing-slash aliases, and unknown paths are canonicalized without adding a routing dependency.
+- `frontend/src/entrypoint.js` resolves the exact `/play`, `/admin`, `/admin/history` and public `/demo` entrypoints before React renders and owns their document titles/login subtitles. `/`, trailing-slash aliases, and unknown paths are canonicalized without adding a routing dependency.
+- `frontend/src/main.jsx` lazy-loads either the live `App` or `DemoScreen`.
+  `/demo` never imports the eager Socket.IO singleton or session restoration;
+  saved host/player tokens remain untouched. `demo.js` creates only local
+  synthetic wheel snapshots, consumed by the real `GameTable` and
+  `useGameSound`. It uses the versioned shipped assets, a 15-second wheel
+  timeline, two explicitly started music choices, volume and stop-all. Hidden
+  tabs/page exit stop the demo; no game state, question data or SQLite writes
+  are involved. The shared sound hook supports optional playback callbacks,
+  user-gesture retry for blocked wheel audio and full cleanup on unmount.
+  This is a rendering/audio/static-delivery check, not a multiplayer latency
+  benchmark. `/chgka/demo` uses the existing production SPA fallback.
 - `frontend/src/socket.js` owns the single Socket.IO client plus backend/media URL construction.
 - `frontend/src/hooks/useGameSession.js` owns session restore, shared server state, the current player-group identity, players, pack/admin data, notifications, logout, and non-audio socket listeners. It stamps server timer snapshots with their local receipt time; captain permissions still come only from the backend.
 - `frontend/src/hooks/useDiscussionTimer.js` owns the admin countdown and one-shot local ten-second notification; `useSocketSoundEvents.js` bridges sound events to `useGameSound.js`.

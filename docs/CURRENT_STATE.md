@@ -1,10 +1,27 @@
 # CHGKA: current state
 
-Snapshot: 2026-10-31. This file is a handoff, not a cumulative changelog;
+Snapshot: 2026-11-14. This file is a handoff, not a cumulative changelog;
 completed decisions and verification history live in `docs/tasks/`.
 
 ## Current work
 
+- Task `0048-public-demo`, branch `task/demo-mode`, implemented on top of local
+  `main` (`7357d31`), awaiting user smoke. Public `/demo` (`/chgka/demo` in
+  production) reuses the real table, animation and sound assets without loading
+  the live App/socket, reading saved sessions or accessing question packs.
+  Spin/music buttons, volume, stop-all and browser-audio retries are local;
+  leaving/hiding the page stops playback. No new backend/API/dependency changes.
+  This task is not merged into main, pushed or deployed.
+- Direct GitHub verification on 2026-11-14: remote `main` is still
+  `0ad784aca4244cf25d994503e3e7c0e8bda42bc1`; local `main` (`7357d31`) is eight
+  commits ahead. The previous merge has **not** been pushed. No credentials,
+  SSH configuration or remote settings were changed during the read-only check.
+- Task 0048 checks: 31 frontend test files and 40 Chromium regressions passed,
+  including isolated production builds/routes under `/` and `/chgka/`, no
+  backend requests/App chunk/session changes on demo, real wheel/audio/fade,
+  blocked/failed audio retries, hidden-page stop, mobile layout and unchanged
+  live login entrypoints. Inspected 1366×768 and 390×844 screenshots. Backend
+  is unchanged and its tests were not rerun for this frontend-only task.
 - Tasks `0046-review-fixes` (`08f06e4`) and `0047-host-question-console`
   (`6de3a42`) are merged into local `main`. On 2026-10-31 the user accepted
   the host console and requested merging the stacked branch. No new runtime
@@ -28,8 +45,8 @@ completed decisions and verification history live in `docs/tasks/`.
   states and narrower windows fall back to normal scrolling. See task 0047
   for verification details and the exact current smoke checklist.
 - Local sample-pack validation and both Compose config checks also passed
-  during task 0046. Browser regressions are included in CI. The merged revision
-  has not been pushed or deployed by the agent; remote CI is not yet verified.
+  during task 0046. Browser regressions are included in CI; remote CI for these
+  local changes has not been verified.
 - Selected-round prefetch, including answer media, is intentional. The user
   reaffirmed this on 2026-10-31: weak-network responsiveness takes precedence
   over preventing friends from inspecting prefetched bytes in DevTools. Do
@@ -39,6 +56,8 @@ completed decisions and verification history live in `docs/tasks/`.
 
 - Separate player, host and history entrypoints; grouped physical participants,
   group admission/kick/reconnect, captain and per-question respondent.
+- Public isolated device-check demo, currently on task 0048 branch pending
+  acceptance; no authentication, questions or live-game connection.
 - Intro with optional music, pack-backed authors, skip-to-game; normal, blitz
   and superblitz rounds; synchronized wheel and audio timeline after reconnect.
 - Host-controlled image/audio/video and author presentation, black box, sound
@@ -94,9 +113,10 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Next continuation
 
-1. Push local `main` and confirm remote CI. No additional host-console smoke
-   is needed merely for this merge: its implementation is unchanged.
-2. Before release, finish any outstanding task 0046 acceptance checks.
+1. Run the focused demo smoke in task 0048; after acceptance merge that branch
+   into `main`. No public demo is deployed yet.
+2. Push local `main`, confirm remote CI, and finish any outstanding task 0046
+   release-acceptance checks.
 3. Deploy the accepted committed revision through the runbook, complete
    production smoke, then tag that accepted revision `v0.1.0`.
 4. Choose further work from `ROADMAP.md`; no new feature blocks the practical

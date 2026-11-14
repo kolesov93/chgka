@@ -3,8 +3,12 @@ import { createCachedAudioObjectUrl } from '../audioCache';
 import { BUILTIN_SOUND_SOURCES } from '../soundAssets';
 import { wheelAudioOffsetSeconds, wheelSpinTimeline } from '../wheelSpin';
 
-export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier = 1.0) {
-  const volchokRef = useRef(new Audio());
+export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier = 1.0, onWheelPlaybackError = null) {
+  const volchokRef = useRef(null);
+  if (!volchokRef.current) volchokRef.current = new Audio();
+  const wheelErrorRef = useRef(onWheelPlaybackError);
+  wheelErrorRef.current = onWheelPlaybackError;
+  const wheelAttemptRef = useRef(0);
   const volchokObjectUrlRef = useRef(null);
   const fadeIntervalRef = useRef(null);
   const startFadeTimeoutRef = useRef(null);
@@ -49,6 +53,8 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
     let active = true;
     audio.loop = true;
     audio.preload = 'auto';
+    const onLoadError = () => wheelErrorRef.current?.(audio.error);
+    audio.addEventListener('error', onLoadError);
 
     createCachedAudioObjectUrl(BUILTIN_SOUND_SOURCES.volchok)
       .then((objectUrl) => {
@@ -68,6 +74,10 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
 
     return () => {
       active = false;
+      clearTimers();
+      stopEffectsOnly();
+      wheelAttemptRef.current += 1;
+      audio.removeEventListener('error', onLoadError);
       audio.pause();
       audio.removeAttribute('src');
       audio.load();
@@ -87,10 +97,36 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
 
   const stopEffectsOnly = () => {
     activeEffectsRef.current.forEach(audio => {
+      audio.onended = null;
+      audio.onerror = null;
       audio.pause();
       audio.currentTime = 0;
     });
     activeEffectsRef.current.clear();
+  };
+
+  // Also callable directly from a user gesture when autoplay was blocked.
+  // The ordinary game effect below uses this same timeline and audio element.
+  const retryWheelSound = () => {
+    const audio = volchokRef.current;
+    const timeline = wheelSpinTimeline(gameState);
+    if (!timeline || timeline.remainingMs <= 0) return Promise.resolve(false);
+    const attempt = ++wheelAttemptRef.current;
+    if (audio.error) audio.load();
+    try {
+      audio.currentTime = wheelAudioOffsetSeconds(timeline, audio.duration);
+    } catch (error) {
+      console.warn('Wheel audio seek failed', error);
+    }
+    fadeLevelRef.current = timeline.fadeLevel;
+    applyVolume(audio, true);
+    return audio.play().then(() => true).catch((error) => {
+      if (wheelAttemptRef.current === attempt) {
+        console.log('Audio play failed:', error);
+        wheelErrorRef.current?.(error);
+      }
+      return false;
+    });
   };
 
   const startFadeOut = (durationMs, initialLevel = 1.0) => {
@@ -148,18 +184,7 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
         audio.load();
       }
 
-      const seekAndPlay = () => {
-        const currentTimeline = wheelSpinTimeline(gameState);
-        if (!currentTimeline || currentTimeline.remainingMs <= 0) return;
-        try {
-          audio.currentTime = wheelAudioOffsetSeconds(currentTimeline, audio.duration);
-        } catch (error) {
-          console.warn('Wheel audio seek failed', error);
-        }
-        fadeLevelRef.current = currentTimeline.fadeLevel;
-        applyVolume(audio, true);
-        audio.play().catch(e => console.log("Audio play failed:", e));
-      };
+      const seekAndPlay = retryWheelSound;
 
       if (audio.readyState >= 1) {
         seekAndPlay();
@@ -192,11 +217,12 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
     
     return () => {
       clearTimers();
+      wheelAttemptRef.current += 1;
       if (metadataListener) audio.removeEventListener('loadedmetadata', metadataListener);
     };
   }, [gameState?.is_spinning, gameState?.spin_id]);
 
-  const playSound = (soundName) => {
+  const playSound = (soundName, { onStarted, onEnded, onError } = {}) => {
     const path = BUILTIN_SOUND_SOURCES[soundName];
 
     if (path) {
@@ -205,28 +231,34 @@ export function useGameSound(gameState, globalVolume = 1.0, soundFadeMultiplier 
       
       activeEffectsRef.current.add(audio);
       audio.onended = () => {
-          activeEffectsRef.current.delete(audio);
+          if (activeEffectsRef.current.delete(audio)) onEnded?.();
       };
-
-      audio.play().catch(e => console.error("Error playing sound:", e));
+      const reportError = (error) => {
+        if (!activeEffectsRef.current.delete(audio)) return;
+        audio.pause();
+        console.error('Error playing sound:', error);
+        onError?.(error);
+      };
+      audio.onerror = reportError;
+      audio.play().then(() => {
+        if (activeEffectsRef.current.has(audio)) onStarted?.();
+      }).catch(reportError);
     }
   };
 
   const stopAllSounds = () => {
+      wheelAttemptRef.current += 1;
       clearTimers();
       volchokRef.current.pause();
       volchokRef.current.currentTime = 0;
       fadeLevelRef.current = 1.0;
       
-      activeEffectsRef.current.forEach(audio => {
-          audio.pause();
-          audio.currentTime = 0;
-      });
-      activeEffectsRef.current.clear();
+      stopEffectsOnly();
   };
 
   return { 
       playSound, 
-      stopAllSounds
+      stopAllSounds,
+      retryWheelSound,
   };
 }
