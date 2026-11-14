@@ -5,6 +5,17 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Current work
 
+- Task `0050-demo-only-deployment`, branch `task/demo-only-deployment`, is in
+  progress. The user requested deploying `main` and temporarily publishing only
+  `/chgka/demo`. Remote `main` was verified at `1efc1f0`; the user reports green CI.
+  Both release images are built on VPS and the existing pack passed validation.
+  The active release is still `0ad784aca424`; no runtime switch has happened.
+- Task 0050's host-Nginx allowlist passed local syntax checks and 37 real HTTP
+  checks. It allows demo and built-in static assets, denies game routes and
+  backend endpoints, and leaves other sites alone. The prepared activation
+  script backs up the include and validates/reloads with rollback on failure.
+  User sudo activation is required before switching the application; no password
+  is exposed to the agent. See task 0050 for deployment status and smoke.
 - Task `0049-frontend-audit-fix` (`10da601`, branch `task/frontend-audit-fix`)
   is merged into local `main` at the user's request on 2026-11-14.
   The user's GitHub screenshot was reproduced: `npm audit` failed with 3 findings
@@ -16,7 +27,8 @@ completed decisions and verification history live in `docs/tasks/`.
   frontend tests in 31 files, all 45 Chromium regressions, and root + `/chgka/`
   production builds passed. The merge adds only documentation updates; runtime
   code and dependencies match the verified revision. No push or deployment was
-  performed; remote CI for the fix is pending. See task 0049 for the preserved
+  performed during the merge; the user subsequently pushed and reported green
+  CI. See task 0049 for the preserved
   smoke and Docker command that also renews the frontend dependency volume.
 - Task `0048-public-demo` (`80cafbc`, branch `task/demo-mode`) is merged into
   local `main` at the user's request on 2026-11-14. Public `/demo` (`/chgka/demo` in
@@ -138,12 +150,11 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Next continuation
 
-1. Push local `main` with task 0049's dependency fix and confirm remote CI.
-   Finish any outstanding manual acceptance checks from tasks 0046/0049;
-   this merge introduces no new runtime changes or additional smoke steps.
-2. Deploy the accepted committed revision through the runbook, including the
-   public demo at `/chgka/demo`. Complete
-   production smoke, then tag that accepted revision `v0.1.0`.
+1. Finish task 0050: user activates the prepared demo-only Nginx gate with sudo;
+   verify it, back up SQLite, switch to release `1efc1f0ad84d` and check public
+   demo/access restrictions. No live game should be running during the switch.
+2. Complete task 0050's demo-only smoke. Full-game production acceptance and
+   any `v0.1.0` tag remain deferred until the user explicitly reopens the game.
 3. Choose further work from `ROADMAP.md`; no new feature blocks the practical
    release beyond the accepted fixes and release acceptance above.
 
