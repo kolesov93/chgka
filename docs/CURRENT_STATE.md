@@ -5,6 +5,19 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Current work
 
+- Task `0049-frontend-audit-fix` (`10da601`, branch `task/frontend-audit-fix`)
+  is merged into local `main` at the user's request on 2026-11-14.
+  The user's GitHub screenshot was reproduced: `npm audit` failed with 3 findings
+  (1 moderate, 2 high). Vite is now 8.2.4, selector-parser 6.1.6, source-map-js
+  1.2.2; related build dependencies were refreshed within supported ranges.
+  Clean install and full audit now report 0 vulnerabilities. CI audit remains
+  unchanged; no game logic, backend, packs or deployment configuration changed.
+- Task 0049 checks used Node 24.22.3 (same major as CI): clean `npm ci`, 122
+  frontend tests in 31 files, all 45 Chromium regressions, and root + `/chgka/`
+  production builds passed. The merge adds only documentation updates; runtime
+  code and dependencies match the verified revision. No push or deployment was
+  performed; remote CI for the fix is pending. See task 0049 for the preserved
+  smoke and Docker command that also renews the frontend dependency volume.
 - Task `0048-public-demo` (`80cafbc`, branch `task/demo-mode`) is merged into
   local `main` at the user's request on 2026-11-14. Public `/demo` (`/chgka/demo` in
   production) reuses the real table, animation and sound assets without loading
@@ -17,11 +30,11 @@ completed decisions and verification history live in `docs/tasks/`.
   audio can be retried with the same button. No backend/API/dependency changes.
   No runtime changes were introduced during merge; only the handoff/task status
   was updated. No push or deployment was performed.
-- Last direct GitHub verification, earlier on 2026-11-14: remote `main` was
-  `0ad784aca4244cf25d994503e3e7c0e8bda42bc1`, while local `main` was `7357d31`
-  (eight commits ahead). That check predates the demo merge; remote state was
-  not refreshed during merge. No credentials, SSH configuration or remote
-  settings were changed.
+- Last direct read-only GitHub verification on 2026-11-14, before merging task
+  0049: remote `main` was `3adaf528ffaba26204770e02bde5f5c4500ad237`; the user
+  pushed the demo merge. Remote state was not refreshed during this merge.
+  Its frontend CI audit failure is addressed by task 0049 above. No credentials,
+  SSH configuration or remote settings were changed.
 - Task 0048 checks: 31 frontend test files and 45 Chromium regressions passed,
   including isolated production builds/routes under `/` and `/chgka/`, no
   backend requests/App chunk/session changes on demo, real finite animation,
@@ -57,8 +70,8 @@ completed decisions and verification history live in `docs/tasks/`.
   states and narrower windows fall back to normal scrolling. See task 0047
   for verification details and the exact current smoke checklist.
 - Local sample-pack validation and both Compose config checks also passed
-  during task 0046. Browser regressions are included in CI; remote CI for these
-  local changes has not been verified.
+  during task 0046. Browser regressions are included in CI; the latest reported
+  frontend CI failure is the dependency audit tracked by task 0049.
 - Selected-round prefetch, including answer media, is intentional. The user
   reaffirmed this on 2026-10-31: weak-network responsiveness takes precedence
   over preventing friends from inspecting prefetched bytes in DevTools. Do
@@ -105,7 +118,7 @@ completed decisions and verification history live in `docs/tasks/`.
   configuration and must not appear in public Git. Follow `deployment/README.md`
   for committed releases, backup, update, rollback and logs.
 - The VPS is a release/deploy target only. All development and pre-release
-  tests stay local or in CI. Tasks 0046–0048 do not deploy or change the VPS.
+  tests stay local or in CI. Tasks 0046–0049 do not deploy or change the VPS.
 
 ## Intentional limits and backlog
 
@@ -125,8 +138,9 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Next continuation
 
-1. Push local `main`, confirm remote CI, and finish any outstanding task 0046
-   release-acceptance checks.
+1. Push local `main` with task 0049's dependency fix and confirm remote CI.
+   Finish any outstanding manual acceptance checks from tasks 0046/0049;
+   this merge introduces no new runtime changes or additional smoke steps.
 2. Deploy the accepted committed revision through the runbook, including the
    public demo at `/chgka/demo`. Complete
    production smoke, then tag that accepted revision `v0.1.0`.

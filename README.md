@@ -39,6 +39,16 @@ development-only. Публичный deployment использует отдел�
 `docker-compose.production.yml`, `Dockerfile.production` и инструкции из
 [`deployment/README.md`](deployment/README.md).
 
+После изменения frontend-зависимостей обнови и образ, и анонимный том
+`/app/node_modules` (обычная пересборка сохраняет этот том):
+
+```bash
+docker compose up --build --force-recreate --renew-anon-volumes -d frontend
+```
+
+Команда пересоздаёт только frontend и его том зависимостей; backend, пакет
+вопросов и база данных не затрагиваются. Без Docker выполни `npm ci` в `frontend/`.
+
 ## production
 
 - игроки: `https://example.com/chgka/play`
