@@ -19,44 +19,17 @@ export function GameTable({
   isAdmin = false,
   questionTitles = null,
   fitViewport = false,
-  continuousSpin = false,
 }) {
   const { is_spinning, used_questions = [] } = gameState || {};
   const questionTypes = gameState?.question_types || null;
   const arrowRef = React.useRef(null);
-  const continuousAngleRef = React.useRef(wheelRestAngle(gameState));
   const initialSpinTimeline = wheelSpinTimeline(gameState);
-  const staticArrowAngle = continuousSpin
-    ? continuousAngleRef.current
-    : initialSpinTimeline?.startAngle ?? wheelRestAngle(gameState);
+  const staticArrowAngle = initialSpinTimeline?.startAngle ?? wheelRestAngle(gameState);
 
   React.useLayoutEffect(() => {
     const arrow = arrowRef.current;
-    if (!arrow || typeof arrow.animate !== 'function') return undefined;
-
-    // Demo-only local loop. Live spins still use the authoritative timeline below.
-    if (continuousSpin) {
-      if (!is_spinning) return undefined;
-      const startAngle = continuousAngleRef.current;
-      const duration = 3000;
-      const animation = arrow.animate(
-        [
-          { transform: `translate(-50%, -20%) rotate(${startAngle}deg)` },
-          { transform: `translate(-50%, -20%) rotate(${startAngle + 360}deg)` },
-        ],
-        { duration, iterations: Infinity, easing: 'linear' },
-      );
-      return () => {
-        // Freeze at the current angle; restarting must not jump to a sector.
-        const elapsed = Number(animation.currentTime) || 0;
-        continuousAngleRef.current = (startAngle + elapsed / duration * 360) % 360;
-        arrow.style.transform = `translate(-50%, -20%) rotate(${continuousAngleRef.current}deg)`;
-        animation.cancel();
-      };
-    }
-
     const timeline = wheelSpinTimeline(gameState);
-    if (!timeline) return undefined;
+    if (!arrow || !timeline || typeof arrow.animate !== 'function') return undefined;
 
     const animation = arrow.animate(
       [
@@ -74,7 +47,7 @@ export function GameTable({
     if (timeline.remainingMs > 0) animation.play();
 
     return () => animation.cancel();
-  }, [is_spinning, gameState?.spin_id, continuousSpin]);
+  }, [is_spinning, gameState?.spin_id]);
 
   // Картинка стола: меняем, если 13 сектор уже сыгран
   const is13Played = used_questions.includes(13);

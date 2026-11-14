@@ -11,11 +11,13 @@ Status: implemented and locally verified; waiting for user smoke, 2026-11-14.
   never imported. Existing host/player/history routes keep their semantics.
 - Per user feedback, show only the table and a single spin/stop button. Remove
   the heading, explanatory captions, game link, volume and separate music controls.
-- Reuse `GameTable` and the shipped versioned image/audio assets. Demo rotation
-  is deliberately indefinite: a linear WAAPI loop with one turn per 3 seconds,
-  plus looped wheel music at fixed 50% gain without fade. Stop freezes the arrow
-  in place and stops audio immediately; restarting continues from that angle.
-  The ordinary game's finite server timeline, easing and sound are unchanged.
+- Latest user decision: reuse the ordinary finite `GameTable` animation and
+  `wheelSpinTimeline`, including five full turns plus the final sector angle,
+  deceleration and second-half audio fade. Random duration follows the game:
+  5–10 seconds in development, 10–20 seconds in production. The button reads
+  «Вращать» again when the spin ends; retain «Остановить» for early cancellation.
+  Built-in wheel audio starts at fixed 50% gain. No automatic repetition.
+  The ordinary game's server timeline and sound hook remain unchanged.
 - No autoplay or overlap. Playback starts in the button click, with no separate
   permission button. An audio failure stops the demo and shows a short error;
   retry uses the same button. Stop on leaving/hidden tab or unmount.
@@ -36,23 +38,31 @@ by the request to check this status.
 
 - `main.jsx` lazy-loads the demo separately; `entrypoint.js` retains exact-path
   matching, prefix/query/hash handling and existing login behavior.
-- `DemoScreen`/`demo.js` own synthetic state, not game rules. `GameTable` adds an
-  opt-in continuous mode used only by demo; no backend wire fields changed.
-  Demo owns a single active HTMLAudio instance using `volchok.ogg`; source and
-  callbacks are released on stop. Stale callbacks cannot stop a later spin.
-- The initial demo-only changes to `useGameSound` were removed: this hook now
-  matches `main` exactly. No originals or question/media files were changed.
+- `DemoScreen`/`demo.js` own synthetic state and deadlines, not game rules.
+  `GameTable` and `useGameSound` match `main` exactly: earlier demo-only changes
+  were removed. No backend wire fields, originals or question media changed.
+- Demo owns a single active HTMLAudio instance using `volchok.ogg`. Its fade
+  uses the same `wheelSpinTimeline` curve and 50 ms update cadence as the live
+  game; delayed metadata seeks using `wheelAudioOffsetSeconds` and the current
+  fade level. Audio sources, callbacks and timers are released on stop. Stale
+  callbacks/deadlines cannot stop a later spin. Natural completion and early
+  stop both return the single button to «Вращать».
 - Demo stops on visibility/pagehide and never resumes automatically.
 - `npm test`: 31 test files passed.
-- `npm run test:browser`: 43 Chromium tests passed, including 15 demo/route/wheel
+- `npm run test:browser`: 45 Chromium tests passed, including 17 demo/route/wheel
   regressions. Production builds for both bases run in isolated temporary
   directories; tests use shipped image/audio files and the real animation and
-  media APIs, not a fake wheel. They cover looping across the audio seam,
-  frozen angle/restart, failures/retry, stopping pending audio, stale rejection,
-  hidden-page stop, and the normal finite wheel/reconnect offset. They assert
+  media APIs, not a fake wheel. They cover finite spins in both modes, real
+  audio fade/completion/restart, delayed-download seek, failures/retry,
+  stopping pending audio, stale rejections/deadlines, hidden-page stop, and
+  the normal finite wheel/reconnect offset. They assert
   no live App chunk, socket traffic,
   backend media requests, autoplay or token modifications. Normal live login
   routes are also checked with backend connections intercepted.
+- Production builds are executed in separate child processes with explicit
+  production mode: starting a Vite dev server in the same process had leaked
+  its development NODE_ENV into the earlier test builds. Assertions now check
+  the different development/production spin durations too.
 - Visual inspection: desktop 1366×768, phone 390×844 and landscape 667×375
   screenshots; table/button fit without scrolling in the normal state.
 - `git diff --check` passed. No backend changes/tests, Docker/VPS changes,
@@ -67,13 +77,15 @@ by the request to check this status.
 `docker compose up --build -d frontend`; backend для демо не нужен.
 После деплоя адрес будет `/chgka/demo` на адресе приложения.
 
-1. Открой `/demo` в приватном окне: только стол и «Крутить волчок», без логина,
+1. Открой `/demo` в приватном окне: только стол и «Вращать», без логина,
    подписей, настроек и ссылки на игру. Звук сам не играет.
-2. Запусти волчок и подожди хотя бы 30 секунд: вращение и музыка продолжаются
-   без затухания. Кнопка стала «Остановить»: нажми её — стрелка и звук сразу
-   останавливаются. Повторный запуск работает без наложения звука.
-3. Во время вращения перейди на другую вкладку и вернись: всё остановлено и
-   не запускается само. Если возникла ошибка звука, повтори той же кнопкой.
+2. Нажми «Вращать»: быстрый старт, затем замедление, музыка во второй половине
+   плавно затихает. Через 5–10 секунд локально (10–20 в production) всё
+   останавливается и снова доступна «Вращать». Повтори запуск: звук начинается
+   с обычной громкости и не накладывается на предыдущий.
+3. Проверь «Остановить» во время вращения. Отдельно запусти снова, перейди на
+   другую вкладку и вернись: всё остановлено и не запускается само. Если
+   возникла ошибка звука, повтори той же кнопкой.
 4. На телефоне в той же Wi-Fi сети открой `http://<IP-ноутбука>:5173/demo`:
    стол и кнопка помещаются в портретной и альбомной ориентации, вращение
    плавное, звук играет и останавливается.
