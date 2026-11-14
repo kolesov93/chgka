@@ -391,4 +391,15 @@ Socket.IO handlers are asynchronous and can overlap. UI button disabling is not 
 
 The existing host Nginx remains the only listener on public `80/443` and terminates Certbot-managed TLS. Its exact `/chgka/` locations proxy to loopback frontend; container Nginx performs SPA fallback and strips the prefix only for Socket.IO, media and intro forwarding to unchanged backend routes. The host Socket.IO location applies per-IP handshake and connection limits. Exact validation of the externally configured HTTPS origin still protects both FastAPI CORS and Socket.IO; pathname separation is not an authorization boundary.
 
+An optional host-Nginx demo-only policy replaces the full-game CHGKA include,
+without changing application images. It proxies only the exact `/chgka/demo`
+page and built-in assets/images/sounds; other CHGKA paths, including all backend
+transports and question media, return uncached 404. Base-path redirects to the
+demo are temporary and uncached. The operator's `set-public-mode.sh` switches
+the include with a backup, syntax validation and reload/rollback; it needs sudo
+and does not touch other sites. The external policy survives container updates.
+An Nginx graceful reload does not immediately terminate existing WebSockets;
+the release switch's backend replacement closes old game sessions. The current
+public mode and release are recorded in `docs/CURRENT_STATE.md`.
+
 The VPS stores immutable releases under `~/apps/chgka/releases`, points `current` at one release, and keeps the mode-`0600` env, read-only question pack, SQLite and backups outside release directories. SQLite online backup runs daily through the user crontab, verifies each copy with `PRAGMA quick_check`, and retains 30 days. Release transfer uses `git archive` over SSH rather than a GitHub private key on the VPS. Deployment/update/rollback are manual and documented in `deployment/README.md`; registry-based images, zero-downtime multi-worker operation and GitHub CD are not implemented.

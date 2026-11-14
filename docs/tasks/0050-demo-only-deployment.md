@@ -1,8 +1,8 @@
 # Task 0050: deploy the accepted release with public demo-only access
 
 Branch: `task/demo-only-deployment`, based on `main` (`1efc1f0`).
-Status: prepared; awaiting the user's sudo activation before release switch,
-2026-11-14.
+Status: deployed and technically verified on 2026-11-14; awaiting manual demo
+acceptance and merge of the deployment policy/documentation branch.
 
 ## Scope and decisions
 
@@ -50,8 +50,48 @@ Status: prepared; awaiting the user's sudo activation before release switch,
 - The existing production pack passed the new backend validator in a separate
   temporary Compose project: 13 sectors, 19 authors, 6 parts, 9 media files,
   0 personal questions. That temporary validation project was removed.
-- Active application, production env, public Nginx and database have not yet
-  changed. Pending sudo activation, SQLite backup, release switch and public smoke.
+- The user activated demo-only with sudo. The active host include checksum
+  matches the prepared policy; external game/backend routes returned 404 before
+  switching containers. The agent did not use sudo or bypass it through Docker.
+- Pre-deploy online backup: `backups/chgka-20261114T203246Z.sqlite3`, integrity
+  check passed; 0 old backups removed. Previous release `0ad784aca424` and its
+  images remain available for application rollback.
+- `current` and only the `CHGKA_IMAGE_TAG` env entry now select
+  `releases/1efc1f0ad84d`. Both containers are healthy; loopback health returns
+  200. Frontend is still bound only to `127.0.0.1:18080`, backend has no host
+  port. Pack/data/backup mounts and mode-0600 env protection are unchanged.
+- Live database and backup both pass `PRAGMA quick_check`; schema version is 2,
+  session/event counts match. No schema migration was introduced by this release.
+- 36 external HTTPS deployment checks passed: demo HTML and hashed JS/CSS,
+  image assets, audio byte range (206), uncached redirects, blocked game/history/
+  direct index and backend paths, polling POST, WebSocket Upgrade, encoded path
+  variants, and the fast unrelated-route baseline. Books routes still time out
+  as before this task. New container logs contain no error/warning lines.
+- Browser acceptance against the public demo: correct title, only table and
+  spin button, all 15 rendered images loaded; spin starts, finishes naturally,
+  starts again, stops manually and reloads successfully. No console warnings
+  or errors. Inspected the rendered screenshot. This is not human listening
+  or physical-phone acceptance; the focused checklist below remains manual.
+- Application release is exactly accepted `main` commit `1efc1f0`; the external
+  host-policy bundle comes from `810e07e` under
+  `ops/demo-only-1efc1f0ad84d/deployment/`. No application source was changed on
+  VPS. No Git push, production password change, pack replacement or release tag.
+
+## Operations and reopening
+
+The deployed mode survives application updates/restarts: it lives in the host
+Nginx include, outside release directories. Keep it until the user explicitly
+requests reopening the game. The operator can then run on VPS:
+
+```bash
+sudo sh /home/kolesov93/apps/chgka/ops/demo-only-1efc1f0ad84d/deployment/set-public-mode.sh full
+```
+
+This is a future operator action, not part of the completed deployment. The
+same script accepts `demo-only` to close access again. Each switch saves the
+previous include in `/var/backups/chgka-nginx/` and validates/reloads Nginx.
+Use the application rollback runbook for `0ad784aca424` if necessary; the
+public gate stays closed, but that older release predates the standalone demo.
 
 ## Smoke
 

@@ -5,17 +5,24 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Current work
 
-- Task `0050-demo-only-deployment`, branch `task/demo-only-deployment`, is in
-  progress. The user requested deploying `main` and temporarily publishing only
-  `/chgka/demo`. Remote `main` was verified at `1efc1f0`; the user reports green CI.
-  Both release images are built on VPS and the existing pack passed validation.
-  The active release is still `0ad784aca424`; no runtime switch has happened.
-- Task 0050's host-Nginx allowlist passed local syntax checks and 37 real HTTP
-  checks. It allows demo and built-in static assets, denies game routes and
-  backend endpoints, and leaves other sites alone. The prepared activation
-  script backs up the include and validates/reloads with rollback on failure.
-  User sudo activation is required before switching the application; no password
-  is exposed to the agent. See task 0050 for deployment status and smoke.
+- Task `0050-demo-only-deployment`, branch `task/demo-only-deployment`, deployed
+  accepted `main` revision `1efc1f0` on 2026-11-14. Active release is
+  `1efc1f0ad84d`; both containers are healthy. The user activated the prepared
+  host-Nginx demo-only policy with sudo before the runtime switch. No sudo
+  password was exposed to the agent. Manual demo acceptance and branch merge
+  are pending; see task 0050 for the complete checklist.
+- Public `/chgka/demo` and built-in assets work; `/chgka` and `/chgka/` redirect
+  to the demo. Game logins/history, direct index.html, Socket.IO, question media,
+  intro and author endpoints return uncached 404. This external host policy
+  persists across container updates; reopening requires an explicit operator
+  action. Other site configurations, credentials and the question pack were
+  not changed. Frontend remains loopback-only; backend has no public port.
+- Task 0050 checks: 37 local real-Nginx route checks, config test file and shell
+  syntax checks; production builds and pack validation; 36 public HTTPS checks;
+  live/backup SQLite integrity and matching record counts; no new container
+  error logs. Public browser verification covered rendered images, natural
+  completion, restart/stop/reload and console errors. Phone/audio listening
+  acceptance remains manual. No Git push or release tag was performed.
 - Task `0049-frontend-audit-fix` (`10da601`, branch `task/frontend-audit-fix`)
   is merged into local `main` at the user's request on 2026-11-14.
   The user's GitHub screenshot was reproduced: `npm audit` failed with 3 findings
@@ -42,11 +49,10 @@ completed decisions and verification history live in `docs/tasks/`.
   audio can be retried with the same button. No backend/API/dependency changes.
   No runtime changes were introduced during merge; only the handoff/task status
   was updated. No push or deployment was performed.
-- Last direct read-only GitHub verification on 2026-11-14, before merging task
-  0049: remote `main` was `3adaf528ffaba26204770e02bde5f5c4500ad237`; the user
-  pushed the demo merge. Remote state was not refreshed during this merge.
-  Its frontend CI audit failure is addressed by task 0049 above. No credentials,
-  SSH configuration or remote settings were changed.
+- Last direct read-only GitHub verification on 2026-11-14, before deployment:
+  remote `main` was `1efc1f0ad84db10788fbcf77c0daa415e4c7e9b6`; the user
+  reported green CI. No Git credentials, SSH configuration or remote settings
+  were changed.
 - Task 0048 checks: 31 frontend test files and 45 Chromium regressions passed,
   including isolated production builds/routes under `/` and `/chgka/`, no
   backend requests/App chunk/session changes on demo, real finite animation,
@@ -93,8 +99,9 @@ completed decisions and verification history live in `docs/tasks/`.
 
 - Separate player, host and history entrypoints; grouped physical participants,
   group admission/kick/reconnect, captain and per-question respondent.
-- Public isolated device-check demo, merged into local `main` but not deployed;
-  no authentication, questions or live-game connection.
+- Public isolated device-check demo is deployed under `/chgka/demo`; no
+  authentication, questions or live-game connection. Full-game public access
+  is temporarily disabled by host Nginx at the user's request.
 - Intro with optional music, pack-backed authors, skip-to-game; normal, blitz
   and superblitz rounds; synchronized wheel and audio timeline after reconnect.
 - Host-controlled image/audio/video and author presentation, black box, sound
@@ -115,15 +122,19 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Deployment and release acceptance
 
-- Last recorded deployment: 2026-08-26, exact commit
-  `0ad784aca4244cf25d994503e3e7c0e8bda42bc1`, release `0ad784aca424`.
-  At deployment both containers were healthy; HTTPS/WSS, origin rejection,
-  static audio, SQLite integrity and backup checks passed. This is a historical
-  verification, not a claim about the VPS's live status today.
-- No production smoke acceptance after that deployment is recorded in this
-  conversation. `v0.1.0` has not been created locally. The installed pack was
-  an independently stored sample with no personal questions; confirm/update
-  that pack explicitly if those questions are wanted for the real game.
+- Last deployment: 2026-11-14, exact commit
+  `1efc1f0ad84db10788fbcf77c0daa415e4c7e9b6`, release `1efc1f0ad84d`.
+  Both containers were healthy; public demo/static delivery and blocked game/
+  API routes, SQLite integrity and backup checks passed. This records that
+  deployment's verification, not continuous monitoring of live VPS status.
+- Pre-deploy backup: `backups/chgka-20261114T203246Z.sqlite3`; previous release
+  `0ad784aca424` and its images were retained for rollback. The existing pack
+  was not replaced: validation reports 13 sectors and no personal questions.
+- Host policy bundle: `ops/demo-only-1efc1f0ad84d/deployment/`, from `810e07e`.
+  Its `set-public-mode.sh full` explicitly reopens the game with operator sudo;
+  do not run it without the user's request. Current host policy is demo-only.
+  Manual demo smoke is pending. Full-game public acceptance and `v0.1.0` remain
+  deferred until the user requests reopening; no tag was created.
 - Production routes are `/chgka/play`, `/chgka/admin` and
   `/chgka/admin/history`. `/chgka/history` is not a history entrypoint.
 - The real hostname, password, persistent pack and SQLite are external
@@ -150,11 +161,11 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Next continuation
 
-1. Finish task 0050: user activates the prepared demo-only Nginx gate with sudo;
-   verify it, back up SQLite, switch to release `1efc1f0ad84d` and check public
-   demo/access restrictions. No live game should be running during the switch.
-2. Complete task 0050's demo-only smoke. Full-game production acceptance and
-   any `v0.1.0` tag remain deferred until the user explicitly reopens the game.
+1. Complete task 0050's focused manual demo smoke, then merge its deployment
+   policy/tests/documentation branch into `main` and push. The application is
+   already deployed; merging these records does not require an immediate redeploy.
+2. Keep demo-only public access until explicitly asked to reopen the game.
+   Full-game production acceptance and any `v0.1.0` tag remain deferred.
 3. Choose further work from `ROADMAP.md`; no new feature blocks the practical
    release beyond the accepted fixes and release acceptance above.
 

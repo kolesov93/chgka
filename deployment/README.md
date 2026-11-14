@@ -135,6 +135,12 @@ All other CHGKA paths return uncached 404, including `/play`, `/admin`,
 build or a password change. The internal services stay healthy and backups
 continue normally. Keep the loopback-only frontend and unpublished backend.
 
+In this mode, use `https://example.com/chgka/demo` for public health/smoke
+commands below instead of `/chgka/play`: a 404 for game pages is intentional.
+The currently deployed demo-only operator bundle is recorded in
+`docs/CURRENT_STATE.md`; it can be outside `current` so an application update
+does not remove the access policy or the command used to reopen it.
+
 Enable and verify this gate **before** switching to a new application release.
 Replacing the backend during the deployment also closes pre-existing game
 connections. An Nginx graceful reload alone does not terminate existing
