@@ -1,10 +1,39 @@
 # CHGKA: current state
 
-Snapshot: 2026-10-31. This file is a handoff, not a cumulative changelog;
+Snapshot: 2026-11-14. This file is a handoff, not a cumulative changelog;
 completed decisions and verification history live in `docs/tasks/`.
 
 ## Current work
 
+- Task `0048-public-demo` (`80cafbc`, branch `task/demo-mode`) is merged into
+  local `main` at the user's request on 2026-11-14. Public `/demo` (`/chgka/demo` in
+  production) reuses the real table, animation and sound assets without loading
+  the live App/socket, reading saved sessions or accessing question packs.
+  Per user feedback, the page now has only the table and one spin/stop button:
+  finite game rotation with deceleration and audio fade, followed by another
+  «Вращать» action. Durations match development (5–10s) and production (10–20s).
+  No captions, music menu, volume control or game link. Early stop remains
+  available; leaving/hiding the page stops playback. Failed
+  audio can be retried with the same button. No backend/API/dependency changes.
+  No runtime changes were introduced during merge; only the handoff/task status
+  was updated. No push or deployment was performed.
+- Last direct GitHub verification, earlier on 2026-11-14: remote `main` was
+  `0ad784aca4244cf25d994503e3e7c0e8bda42bc1`, while local `main` was `7357d31`
+  (eight commits ahead). That check predates the demo merge; remote state was
+  not refreshed during merge. No credentials, SSH configuration or remote
+  settings were changed.
+- Task 0048 checks: 31 frontend test files and 45 Chromium regressions passed,
+  including isolated production builds/routes under `/` and `/chgka/`, no
+  backend requests/App chunk/session changes on demo, real finite animation,
+  audio fade/completion/restart, slow-download seek, blocked/failed audio retries,
+  stale callbacks/timers, hidden-page stop, mobile layout and unchanged login
+  routes. Production builds run in separate processes to avoid the Vite dev
+  server's NODE_ENV affecting their mode. The live GameTable and sound hook
+  match pre-task `main` (`7357d31`) exactly; no demo-specific animation mode remains.
+  Inspected 1366×768, 390×844 and 667×375 screenshots. Backend
+  is unchanged and its tests were not rerun for this frontend-only task. These
+  checks cover `80cafbc`; the merge changes documentation only and does not
+  require another feature smoke. The checklist is preserved in task 0048.
 - Tasks `0046-review-fixes` (`08f06e4`) and `0047-host-question-console`
   (`6de3a42`) are merged into local `main`. On 2026-10-31 the user accepted
   the host console and requested merging the stacked branch. No new runtime
@@ -28,8 +57,8 @@ completed decisions and verification history live in `docs/tasks/`.
   states and narrower windows fall back to normal scrolling. See task 0047
   for verification details and the exact current smoke checklist.
 - Local sample-pack validation and both Compose config checks also passed
-  during task 0046. Browser regressions are included in CI. The merged revision
-  has not been pushed or deployed by the agent; remote CI is not yet verified.
+  during task 0046. Browser regressions are included in CI; remote CI for these
+  local changes has not been verified.
 - Selected-round prefetch, including answer media, is intentional. The user
   reaffirmed this on 2026-10-31: weak-network responsiveness takes precedence
   over preventing friends from inspecting prefetched bytes in DevTools. Do
@@ -39,6 +68,8 @@ completed decisions and verification history live in `docs/tasks/`.
 
 - Separate player, host and history entrypoints; grouped physical participants,
   group admission/kick/reconnect, captain and per-question respondent.
+- Public isolated device-check demo, merged into local `main` but not deployed;
+  no authentication, questions or live-game connection.
 - Intro with optional music, pack-backed authors, skip-to-game; normal, blitz
   and superblitz rounds; synchronized wheel and audio timeline after reconnect.
 - Host-controlled image/audio/video and author presentation, black box, sound
@@ -74,7 +105,7 @@ completed decisions and verification history live in `docs/tasks/`.
   configuration and must not appear in public Git. Follow `deployment/README.md`
   for committed releases, backup, update, rollback and logs.
 - The VPS is a release/deploy target only. All development and pre-release
-  tests stay local or in CI. Tasks 0046–0047 do not deploy or change the VPS.
+  tests stay local or in CI. Tasks 0046–0048 do not deploy or change the VPS.
 
 ## Intentional limits and backlog
 
@@ -94,12 +125,12 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Next continuation
 
-1. Push local `main` and confirm remote CI. No additional host-console smoke
-   is needed merely for this merge: its implementation is unchanged.
-2. Before release, finish any outstanding task 0046 acceptance checks.
-3. Deploy the accepted committed revision through the runbook, complete
+1. Push local `main`, confirm remote CI, and finish any outstanding task 0046
+   release-acceptance checks.
+2. Deploy the accepted committed revision through the runbook, including the
+   public demo at `/chgka/demo`. Complete
    production smoke, then tag that accepted revision `v0.1.0`.
-4. Choose further work from `ROADMAP.md`; no new feature blocks the practical
+3. Choose further work from `ROADMAP.md`; no new feature blocks the practical
    release beyond the accepted fixes and release acceptance above.
 
 Read `AGENTS.md`, this file, `ROADMAP.md` and the active task before resuming.

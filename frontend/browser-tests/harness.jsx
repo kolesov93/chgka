@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { LoginScreen } from '../src/components/LoginScreen';
 import { SynchronizedMedia } from '../src/components/SynchronizedMedia';
+import { GameTable } from '../src/components/GameTable';
 
 const root = createRoot(document.getElementById('root'));
 const listeners = new Map();
@@ -55,6 +56,9 @@ window.componentTest = {
   playVolumes,
   renderLogin(entrypoint) {
     render(<LoginScreen socket={socket} entrypoint={entrypoint} />);
+  },
+  renderWheel(gameState) {
+    render(<GameTable gameState={gameState} />);
   },
   renderMedia({ id, type = 'audio', volume, playing = true }) {
     render(<SynchronizedMedia

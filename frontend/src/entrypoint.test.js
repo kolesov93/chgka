@@ -7,12 +7,31 @@ import {
   ENTRYPOINT_ADMIN,
   ENTRYPOINT_ADMIN_HISTORY,
   ENTRYPOINT_PLAYER,
+  ENTRYPOINT_DEMO,
+  DEMO_ENTRY_PATH,
   PLAYER_ENTRY_PATH,
   entrypointDocumentTitle,
   entrypointLoginSubtitle,
   resolveEntrypoint,
   isAdminEntrypoint,
 } from './entrypoint.js';
+
+test('demo has an exact public entrypoint under root and a deployment prefix', () => {
+  for (const path of ['/demo', '/demo/']) {
+    assert.deepEqual(resolveEntrypoint(path), {
+      entrypoint: ENTRYPOINT_DEMO, canonicalPath: DEMO_ENTRY_PATH,
+    });
+  }
+  assert.deepEqual(resolveEntrypoint('/chgka/demo/', '/chgka/'), {
+    entrypoint: ENTRYPOINT_DEMO, canonicalPath: '/chgka/demo',
+  });
+  for (const path of ['/demo/admin', '/demo/play', '/demonstration']) {
+    assert.equal(resolveEntrypoint(path).entrypoint, ENTRYPOINT_PLAYER);
+  }
+  assert.equal(isAdminEntrypoint(ENTRYPOINT_DEMO), false);
+  assert.equal(entrypointDocumentTitle(ENTRYPOINT_DEMO), 'Что? Где? Когда? — Демо');
+  assert.equal(entrypointLoginSubtitle(ENTRYPOINT_DEMO), null);
+});
 
 
 test('admin paths resolve only to the host entrypoint', () => {

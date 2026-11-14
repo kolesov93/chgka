@@ -27,7 +27,25 @@ FastAPI + python-socketio (backend/main.py)
 ### Frontend
 
 - `frontend/src/App.jsx` owns only top-level phase routing and the main page layout.
-- `frontend/src/entrypoint.js` resolves the exact `/play`, `/admin`, and `/admin/history` entrypoints before React renders and owns their document titles/login subtitles. `/`, trailing-slash aliases, and unknown paths are canonicalized without adding a routing dependency.
+- `frontend/src/entrypoint.js` resolves the exact `/play`, `/admin`, `/admin/history` and public `/demo` entrypoints before React renders and owns their document titles/login subtitles. `/`, trailing-slash aliases, and unknown paths are canonicalized without adding a routing dependency.
+- `frontend/src/main.jsx` lazy-loads either the live `App` or `DemoScreen`.
+  `/demo` never imports the eager Socket.IO singleton or session restoration;
+  saved host/player tokens remain untouched. `demo.js` creates only local
+  synthetic wheel snapshots, consumed by the unchanged `GameTable` and shared
+  `wheelSpinTimeline`. Each spin uses the game's five full turns plus target
+  angle, deceleration, and second-half audio fade. Random duration matches the
+  game's ranges: 5–10 seconds in development, 10–20 seconds in production.
+  Demo owns a local HTMLAudio instance, starting at 50% gain; its fade and
+  late-download seek use the shared timeline/audio-offset functions. A local
+  deadline ends the spin and makes the single button ready to spin again.
+  The button also allows early stop. `GameTable` and `useGameSound` have no
+  demo-specific modes or behavioral changes.
+  Playback starts directly in the click handler; failures stop the demo and
+  can be retried with the same button. Hidden tabs/page exit/unmount stop and
+  release audio and timers; stale callbacks cannot affect newer attempts. No game state,
+  question data or SQLite writes are involved.
+  This is a rendering/audio/static-delivery check, not a multiplayer latency
+  benchmark. `/chgka/demo` uses the existing production SPA fallback.
 - `frontend/src/socket.js` owns the single Socket.IO client plus backend/media URL construction.
 - `frontend/src/hooks/useGameSession.js` owns session restore, shared server state, the current player-group identity, players, pack/admin data, notifications, logout, and non-audio socket listeners. It stamps server timer snapshots with their local receipt time; captain permissions still come only from the backend.
 - `frontend/src/hooks/useDiscussionTimer.js` owns the admin countdown and one-shot local ten-second notification; `useSocketSoundEvents.js` bridges sound events to `useGameSound.js`.
