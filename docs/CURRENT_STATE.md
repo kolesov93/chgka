@@ -9,18 +9,21 @@ completed decisions and verification history live in `docs/tasks/`.
   `main` (`7357d31`), awaiting user smoke. Public `/demo` (`/chgka/demo` in
   production) reuses the real table, animation and sound assets without loading
   the live App/socket, reading saved sessions or accessing question packs.
-  Spin/music buttons, volume, stop-all and browser-audio retries are local;
-  leaving/hiding the page stops playback. No new backend/API/dependency changes.
+  Per user feedback, the page now has only the table and one spin/stop button:
+  continuous rotation and looping wheel audio, no fade, captions, music menu,
+  volume control or game link. Leaving/hiding the page stops playback. Failed
+  audio can be retried with the same button. No backend/API/dependency changes.
   This task is not merged into main, pushed or deployed.
 - Direct GitHub verification on 2026-11-14: remote `main` is still
   `0ad784aca4244cf25d994503e3e7c0e8bda42bc1`; local `main` (`7357d31`) is eight
   commits ahead. The previous merge has **not** been pushed. No credentials,
   SSH configuration or remote settings were changed during the read-only check.
-- Task 0048 checks: 31 frontend test files and 40 Chromium regressions passed,
+- Task 0048 checks: 31 frontend test files and 43 Chromium regressions passed,
   including isolated production builds/routes under `/` and `/chgka/`, no
-  backend requests/App chunk/session changes on demo, real wheel/audio/fade,
-  blocked/failed audio retries, hidden-page stop, mobile layout and unchanged
-  live login entrypoints. Inspected 1366×768 and 390×844 screenshots. Backend
+  backend requests/App chunk/session changes on demo, continuous animation and
+  real audio looping, blocked/failed audio retries, stale callbacks, hidden-page
+  stop, mobile layout, unchanged finite live wheel/reconnect and login routes.
+  Inspected 1366×768, 390×844 and 667×375 screenshots. Backend
   is unchanged and its tests were not rerun for this frontend-only task.
 - Tasks `0046-review-fixes` (`08f06e4`) and `0047-host-question-console`
   (`6de3a42`) are merged into local `main`. On 2026-10-31 the user accepted

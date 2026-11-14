@@ -78,7 +78,7 @@ async function openDemo(t, { base = '/', production = false, viewport = { width:
     };
     const nativePlay = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
-      window.demoPlays.push({ source: this.src, volume: this.volume });
+      window.demoPlays.push({ source: this.src, volume: this.volume, userGesture: navigator.userActivation.isActive });
       if (window.blockNextWheel && this.loop) {
         window.blockNextWheel = false;
         return Promise.reject(new DOMException('Test autoplay policy', 'NotAllowedError'));
@@ -108,8 +108,9 @@ for (const base of ['/', '/chgka/']) {
     assert.equal(new URL(page.url()).search, '?check=1');
     assert.equal(new URL(page.url()).hash, '#table');
     assert.equal(await page.title(), 'Что? Где? Когда? — Демо');
-    assert.equal(await page.locator('input[type="password"], input[type="text"]').count(), 0);
-    assert.equal(await page.getByRole('link', { name: 'Перейти ко входу в игру' }).getAttribute('href'), `${base}play`);
+    assert.equal(await page.locator('input, select, a, h1, h2, p').count(), 0);
+    assert.equal(await page.getByRole('button').count(), 1);
+    assert.equal(await page.locator('main').innerText(), 'Крутить волчок');
     assert.equal(await page.evaluate(() => window.demoPlays.length), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const table = await page.getByRole('img', { name: 'Игровой стол', exact: true }).getAttribute('src');
@@ -123,77 +124,85 @@ for (const base of ['/', '/chgka/']) {
     assert.equal(new URL(page.url()).pathname, `${base}demo`);
     await page.getByRole('button', { name: 'Крутить волчок', exact: true }).click();
     await page.waitForFunction(() => window.demoAudio.some((audio) => audio.loop && !audio.paused));
-    await page.getByRole('button', { name: 'Остановить всё', exact: true }).click();
-    await page.getByRole('button', { name: 'Включить музыку', exact: true }).click();
-    await page.waitForFunction(() => window.demoAudio.some((audio) => audio.src.includes('/sounds/meeting.ogg') && !audio.paused));
-    assert.ok(await page.evaluate((base) => window.demoAudio.filter((audio) => audio.src.includes('/sounds/')).every((audio) => new URL(audio.src).pathname.startsWith(`${base}sounds/`)), base));
-    await page.getByRole('button', { name: 'Остановить всё', exact: true }).click();
+    assert.ok(await page.evaluate((base) => window.demoPlays.every(({ source, userGesture }) => new URL(source).pathname === `${base}sounds/volchok.ogg` && userGesture), base));
+    await page.getByRole('button', { name: 'Остановить', exact: true }).click();
     if (process.env.CHGKA_SCREENSHOT_DIR && base === '/chgka/') {
       await page.screenshot({ path: join(process.env.CHGKA_SCREENSHOT_DIR, 'demo-desktop.png') });
     }
   });
 }
 
-test('real wheel animation and sound complete, fade, repeat and stop', async (t) => {
+test('wheel and audio loop indefinitely at constant speed/volume, stop in place and restart', async (t) => {
   const page = await openDemo(t);
   await page.getByRole('button', { name: 'Крутить волчок', exact: true }).click();
   await page.waitForFunction(() => window.demoAudio.some((audio) => audio.loop && !audio.paused));
   const animation = await page.getByRole('img', { name: 'Стрелка', exact: true }).evaluate((image) => {
     const animation = image.parentElement.getAnimations()[0];
     const timing = animation.effect.getTiming();
-    return { duration: timing.duration, easing: timing.easing, state: animation.playState };
+    return { duration: timing.duration, easing: timing.easing, infinite: timing.iterations === Infinity, state: animation.playState };
   });
-  assert.equal(animation.duration, 15000);
-  assert.equal(animation.easing, 'cubic-bezier(0, 0, 0.2, 1)');
+  assert.equal(animation.duration, 3000);
+  assert.equal(animation.easing, 'linear');
+  assert.equal(animation.infinite, true);
   assert.equal(animation.state, 'running');
-  assert.equal(await page.getByRole('button', { name: 'Волчок вращается…', exact: true }).isDisabled(), true);
-  await page.waitForFunction(() => window.demoAudio.some((audio) => audio.loop && !audio.paused && audio.volume < 0.35), null, { timeout: 13000 });
-  await page.getByRole('button', { name: 'Крутить волчок', exact: true }).waitFor({ timeout: 17000 });
+  const arrow = page.getByRole('img', { name: 'Стрелка', exact: true });
+  // Skip many animation turns and cross the actual shipped audio's loop seam.
+  await arrow.evaluate((image) => { image.parentElement.getAnimations()[0].currentTime = 60000; });
+  await page.waitForFunction(() => window.demoAudio.some((audio) => Number.isFinite(audio.duration) && audio.duration > 0));
+  await page.evaluate(() => { const audio = window.demoAudio.at(-1); audio.currentTime = audio.duration - 0.15; });
+  await page.waitForFunction(() => window.demoAudio.at(-1).currentTime < 1);
+  assert.equal(await page.evaluate(() => window.demoAudio.at(-1).volume), 0.5);
+  assert.equal(await arrow.evaluate((image) => image.parentElement.getAnimations()[0].playState), 'running');
+  const beforeStop = await arrow.evaluate((image) => {
+    const animation = image.parentElement.getAnimations()[0];
+    animation.pause();
+    animation.currentTime = 60750;
+    return getComputedStyle(image.parentElement).transform;
+  });
+  await page.getByRole('button', { name: 'Остановить', exact: true }).click();
   assert.equal(await page.evaluate(() => window.demoAudio.every((audio) => audio.paused)), true);
+  assert.equal(await arrow.evaluate((image) => image.parentElement.getAnimations().length), 0);
+  assert.equal(await arrow.evaluate((image) => getComputedStyle(image.parentElement).transform), beforeStop, 'stop freezes the arrow instead of jumping to a sector');
+  const restingTransform = await arrow.evaluate((image) => image.parentElement.style.transform);
   await page.getByRole('button', { name: 'Крутить волчок', exact: true }).click();
   await page.waitForFunction(() => window.demoAudio.some((audio) => audio.loop && !audio.paused));
-  await page.getByRole('button', { name: 'Остановить всё', exact: true }).click();
+  assert.equal(await arrow.evaluate((image) => image.parentElement.getAnimations()[0].effect.getKeyframes()[0].transform), restingTransform);
+  assert.equal(await page.evaluate(() => window.demoAudio.filter((audio) => !audio.paused).length), 1);
+  await page.getByRole('button', { name: 'Остановить', exact: true }).click();
   assert.equal(await page.evaluate(() => window.demoAudio.every((audio) => audio.paused)), true);
   assert.equal(await page.getByRole('img', { name: 'Стрелка', exact: true }).evaluate((image) => image.parentElement.getAnimations().length), 0);
 });
 
-test('music uses shipped files, honours zero volume, replaces wheel and stops on page hide', async (t) => {
+test('leaving the page stops both animation and sound', async (t) => {
   const page = await openDemo(t);
-  await page.getByRole('slider', { name: 'Громкость' }).fill('0');
-  await page.getByRole('button', { name: 'Включить музыку', exact: true }).click();
-  await page.waitForFunction(() => window.demoAudio.some((audio) => audio.src.includes('/sounds/meeting.ogg') && !audio.paused));
-  assert.equal(await page.evaluate(() => window.demoPlays.at(-1).volume), 0);
-  await page.getByRole('slider', { name: 'Громкость' }).fill('0.25');
-  await page.waitForFunction(() => window.demoAudio.some((audio) => !audio.paused && audio.volume === 0.25));
   await page.getByRole('button', { name: 'Крутить волчок', exact: true }).click();
   await page.waitForFunction(() => window.demoAudio.some((audio) => audio.loop && !audio.paused));
-  assert.equal(await page.evaluate(() => window.demoAudio.filter((audio) => !audio.paused).length), 1);
-  await page.getByRole('combobox', { name: 'Музыка', exact: true }).selectOption('tea');
-  await page.getByRole('button', { name: 'Включить музыку', exact: true }).click();
-  await page.waitForFunction(() => window.demoAudio.some((audio) => audio.src.includes('/sounds/tea.ogg') && !audio.paused));
-  assert.equal(await page.evaluate(() => window.demoAudio.filter((audio) => !audio.paused).length), 1);
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-  await page.getByText('Готово к проверке', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Крутить волчок', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.demoAudio.every((audio) => audio.paused)), true);
+  assert.equal(await page.getByRole('img', { name: 'Стрелка', exact: true }).evaluate((image) => image.parentElement.getAnimations().length), 0);
 });
 
-test('blocked wheel audio can be enabled with an explicit user gesture', async (t) => {
+test('blocked audio stops the wheel and retries using the same single button', async (t) => {
   const page = await openDemo(t);
   await page.evaluate(() => { window.blockNextWheel = true; });
   await page.getByRole('button', { name: 'Крутить волчок', exact: true }).click();
-  await page.getByRole('button', { name: 'Включить звук волчка', exact: true }).click();
+  await page.getByRole('alert').waitFor();
+  assert.equal(await page.getByRole('button').count(), 1);
+  assert.equal(await page.getByRole('img', { name: 'Стрелка', exact: true }).evaluate((image) => image.parentElement.getAnimations().length), 0);
+  await page.getByRole('button', { name: 'Крутить волчок', exact: true }).click();
   await page.waitForFunction(() => window.demoAudio.some((audio) => audio.loop && !audio.paused));
   assert.equal(await page.getByRole('alert').count(), 0);
 });
 
-test('failed music download is visible and retry recovers', async (t) => {
+test('failed wheel download is visible and retry recovers', async (t) => {
   const page = await openDemo(t);
-  await page.route('**/sounds/meeting.ogg*', (route) => route.fulfill({ status: 503, body: '' }));
-  await page.getByRole('button', { name: 'Включить музыку', exact: true }).click();
+  await page.route('**/sounds/volchok.ogg*', (route) => route.fulfill({ status: 503, body: '' }));
+  await page.getByRole('button', { name: 'Крутить волчок', exact: true }).click();
   await page.getByRole('alert').waitFor();
-  await page.unroute('**/sounds/meeting.ogg*');
-  await page.getByRole('button', { name: 'Включить музыку', exact: true }).click();
-  await page.waitForFunction(() => window.demoAudio.some((audio) => audio.src.includes('/sounds/meeting.ogg') && !audio.paused));
+  await page.unroute('**/sounds/volchok.ogg*');
+  await page.getByRole('button', { name: 'Крутить волчок', exact: true }).click();
+  await page.waitForFunction(() => window.demoAudio.some((audio) => audio.loop && !audio.paused));
   assert.equal(await page.getByRole('alert').count(), 0);
 });
 
@@ -205,7 +214,7 @@ test('a hidden tab stops the wheel and returning never autoplays', async (t) => 
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await page.getByText('Готово к проверке', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Крутить волчок', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.demoAudio.every((audio) => audio.paused)), true);
   const playCount = await page.evaluate(() => window.demoPlays.length);
   await page.evaluate(() => {
@@ -220,12 +229,58 @@ test('a stopped pending audio attempt cannot restore the playing status', async 
   await page.evaluate(() => {
     HTMLMediaElement.prototype.play = () => new Promise((resolve) => { window.completeDemoPlay = resolve; });
   });
-  await page.getByRole('button', { name: 'Включить музыку', exact: true }).click();
-  await page.getByText('Загружаем музыку…', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Остановить всё', exact: true }).click();
+  await page.getByRole('button', { name: 'Крутить волчок', exact: true }).click();
+  await page.getByRole('button', { name: 'Остановить', exact: true }).click();
   await page.evaluate(async () => { window.completeDemoPlay(); await Promise.resolve(); });
-  await page.getByText('Готово к проверке', { exact: true }).waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Остановить всё', exact: true }).isDisabled(), true);
+  await page.getByRole('button', { name: 'Крутить волчок', exact: true }).waitFor();
+  assert.equal(await page.getByRole('button').count(), 1);
+  assert.equal(await page.evaluate(() => window.demoAudio.every((audio) => audio.paused)), true);
+});
+
+test('a late rejection from a stopped attempt cannot interrupt a new spin', async (t) => {
+  const page = await openDemo(t);
+  await page.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      HTMLMediaElement.prototype.play = play;
+      return new Promise((resolve, reject) => { window.failDemoPlay = reject; });
+    };
+  });
+  await page.getByRole('button', { name: 'Крутить волчок', exact: true }).click();
+  await page.getByRole('button', { name: 'Остановить', exact: true }).click();
+  await page.getByRole('button', { name: 'Крутить волчок', exact: true }).click();
+  await page.waitForFunction(() => window.demoAudio.some((audio) => audio.loop && !audio.paused));
+  await page.evaluate(async () => { window.failDemoPlay(new Error('Old attempt failed')); await Promise.resolve(); });
+  assert.equal(await page.getByRole('button', { name: 'Остановить', exact: true }).count(), 1);
+  assert.equal(await page.getByRole('alert').count(), 0);
+  assert.equal(await page.evaluate(() => window.demoAudio.filter((audio) => !audio.paused).length), 1);
+});
+
+test('ordinary game wheel still uses a finite server timeline and reconnect offset', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(`${origins.get('/')}/browser-tests/index.html`);
+  await page.waitForFunction(() => window.componentTest);
+  await page.evaluate(() => {
+    const now = Date.now();
+    window.componentTest.renderWheel({
+      is_spinning: true, spin_id: 1, spin_duration: 10,
+      spin_started_at_ms: now - 3000, spin_server_now_ms: now, spin_received_at_ms: now,
+      spin_start_angle: 20, target_angle: 200,
+    });
+  });
+  const timeline = await page.getByRole('img', { name: 'Стрелка', exact: true }).evaluate((image) => {
+    const animation = image.parentElement.getAnimations()[0];
+    const { duration, iterations, easing } = animation.effect.getTiming();
+    const elapsed = animation.currentTime;
+    animation.finish();
+    return { duration, iterations, easing, elapsed, finished: animation.playState === 'finished' };
+  });
+  assert.equal(timeline.duration, 10000);
+  assert.equal(timeline.iterations, 1);
+  assert.equal(timeline.easing, 'cubic-bezier(0, 0, 0.2, 1)');
+  assert.ok(timeline.elapsed >= 3000 && timeline.elapsed < 4000);
+  assert.equal(timeline.finished, true);
 });
 
 test('production player, host and history routes still load their original login forms', async (t) => {
@@ -245,19 +300,22 @@ test('production player, host and history routes still load their original login
     await page.goto(`${origins.get('production:/chgka/')}/chgka/${path}`);
     await page.getByPlaceholder(placeholder, { exact: true }).waitFor();
     assert.equal(await page.title(), title);
-    assert.equal(await page.getByRole('region', { name: 'Управление демо' }).count(), 0);
+    assert.equal(await page.getByRole('region', { name: 'Демонстрационный игровой стол' }).count(), 0);
   }
   assert.deepEqual(errors, []);
 });
 
-test('phone layout keeps the table and controls reachable without horizontal overflow', async (t) => {
-  const page = await openDemo(t, { base: '/chgka/', viewport: { width: 390, height: 844 } });
+for (const viewport of [{ width: 390, height: 844 }, { width: 667, height: 375 }]) {
+test(`phone ${viewport.width}x${viewport.height}: table and button fit without scrolling`, async (t) => {
+  const page = await openDemo(t, { base: '/chgka/', viewport });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true);
   await page.getByRole('button', { name: 'Крутить волчок', exact: true }).click();
-  await page.getByRole('button', { name: 'Остановить всё', exact: true }).click();
+  await page.getByRole('button', { name: 'Остановить', exact: true }).click();
   await page.getByRole('button', { name: 'Крутить волчок', exact: true }).waitFor();
   if (process.env.CHGKA_SCREENSHOT_DIR) {
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: join(process.env.CHGKA_SCREENSHOT_DIR, 'demo-phone.png'), fullPage: true });
+    await page.screenshot({ path: join(process.env.CHGKA_SCREENSHOT_DIR, `demo-phone-${viewport.width}.png`), fullPage: true });
   }
 });
+}

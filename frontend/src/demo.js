@@ -1,11 +1,3 @@
-import { wheelRestAngle } from './wheelSpin.js';
-
-export const DEMO_SPIN_SECONDS = 15;
-export const DEMO_MUSIC = Object.freeze([
-  { id: 'intro', label: 'Музыка вступления' },
-  { id: 'tea', label: 'Музыкальная пауза' },
-]);
-
 export function initialDemoState() {
   return {
     phase: 'PRE_ROUND', is_spinning: false, spin_id: 0,
@@ -17,24 +9,16 @@ export function initialDemoState() {
   };
 }
 
-export function startDemoSpin(previous, nowMs = Date.now(), random = Math.random()) {
+export function startDemoSpin(previous) {
   if (previous.is_spinning) return previous;
-  const sector = 1 + Math.floor(Math.max(0, Math.min(0.999999, random)) * 13);
   return {
     ...previous,
     is_spinning: true,
     spin_id: previous.spin_id + 1,
-    target_angle: 90 + sector * (360 / 13),
-    playing_sector: sector,
-    spin_duration: DEMO_SPIN_SECONDS,
-    spin_start_angle: wheelRestAngle(previous),
-    spin_started_at_ms: nowMs,
-    spin_server_now_ms: nowMs,
-    spin_received_at_ms: nowMs,
   };
 }
 
 export function finishDemoSpin(state, expectedSpinId) {
   if (!state.is_spinning || state.spin_id !== expectedSpinId) return state;
-  return { ...state, is_spinning: false, current_sector: state.playing_sector };
+  return { ...state, is_spinning: false };
 }

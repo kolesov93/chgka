@@ -31,12 +31,15 @@ FastAPI + python-socketio (backend/main.py)
 - `frontend/src/main.jsx` lazy-loads either the live `App` or `DemoScreen`.
   `/demo` never imports the eager Socket.IO singleton or session restoration;
   saved host/player tokens remain untouched. `demo.js` creates only local
-  synthetic wheel snapshots, consumed by the real `GameTable` and
-  `useGameSound`. It uses the versioned shipped assets, a 15-second wheel
-  timeline, two explicitly started music choices, volume and stop-all. Hidden
-  tabs/page exit stop the demo; no game state, question data or SQLite writes
-  are involved. The shared sound hook supports optional playback callbacks,
-  user-gesture retry for blocked wheel audio and full cleanup on unmount.
+  synthetic wheel snapshots, consumed by the real `GameTable`. One toggle
+  starts/stops its demo-only continuous rotation (linear WAAPI loop, one turn
+  per 3 seconds) and the versioned shipped wheel audio (HTMLAudio loop, fixed
+  50% gain, no fade). Stopping freezes the current angle. Live spins retain
+  their finite server timeline/easing and unchanged `useGameSound` behavior.
+  Playback starts directly in the click handler; failures stop the demo and
+  can be retried with the same button. Hidden tabs/page exit/unmount stop and
+  release audio; stale callbacks cannot affect newer attempts. No game state,
+  question data or SQLite writes are involved.
   This is a rendering/audio/static-delivery check, not a multiplayer latency
   benchmark. `/chgka/demo` uses the existing production SPA fallback.
 - `frontend/src/socket.js` owns the single Socket.IO client plus backend/media URL construction.
