@@ -1,7 +1,9 @@
 # Task 0048: public device-check demo
 
 Branch: `task/demo-mode`, based on `main` (`7357d31`).
-Status: implemented and locally verified; waiting for user smoke, 2026-11-14.
+Status: merged into local `main` at the user's request, 2026-11-14.
+Verified implementation: `80cafbc`. The merge only updates documentation;
+no additional runtime changes, push or deployment were performed.
 
 ## Scope and decisions
 
@@ -30,16 +32,16 @@ Status: implemented and locally verified; waiting for user smoke, 2026-11-14.
 ## Remote verification
 
 On 2026-11-14, a direct read-only `git ls-remote` against GitHub reported remote
-`main` at `0ad784aca4244cf25d994503e3e7c0e8bda42bc1`. Local `main` is `7357d31`,
-eight commits ahead. Previous changes were not pushed; no push is authorized
-by the request to check this status.
+`main` at `0ad784aca4244cf25d994503e3e7c0e8bda42bc1`. At that point local `main`
+was `7357d31`, eight commits ahead. This check predates the demo merge; remote
+state was not refreshed and no push was performed during merge.
 
 ## Implementation and verification
 
 - `main.jsx` lazy-loads the demo separately; `entrypoint.js` retains exact-path
   matching, prefix/query/hash handling and existing login behavior.
 - `DemoScreen`/`demo.js` own synthetic state and deadlines, not game rules.
-  `GameTable` and `useGameSound` match `main` exactly: earlier demo-only changes
+  `GameTable` and `useGameSound` match pre-task `main` (`7357d31`) exactly: earlier demo-only changes
   were removed. No backend wire fields, originals or question media changed.
 - Demo owns a single active HTMLAudio instance using `volchok.ogg`. Its fade
   uses the same `wheelSpinTimeline` curve and 50 ms update cadence as the live
@@ -66,9 +68,12 @@ by the request to check this status.
 - Visual inspection: desktop 1366×768, phone 390×844 and landscape 667×375
   screenshots; table/button fit without scrolling in the normal state.
 - `git diff --check` passed. No backend changes/tests, Docker/VPS changes,
-  permanent local server, push, main merge or deployment in this task.
-- Human listening and actual phone/Safari/weak-network acceptance are still
-  manual. This is not proof of multiplayer latency or real-device frame rates.
+  permanent local server, push or deployment in this task. The user requested
+  merging the verified implementation into local `main`; only status documents
+  changed at merge, so the feature checks were not repeated.
+- Human listening and actual phone/Safari/weak-network checks remain manual;
+  detailed device-specific results were not reported with the merge request.
+  Automated checks are not proof of multiplayer latency or real-device frame rates.
 
 ## Smoke
 
