@@ -1,13 +1,13 @@
 # Task 0049: frontend dependency audit fixes
 
 Branch: `task/frontend-audit-fix`, based on `main` (`3adaf52`).
-Status: implemented and locally verified; waiting for focused smoke/merge,
-2026-11-14. No push or deployment was performed.
+Status: merged into local `main` at the user's request on 2026-11-14.
+Implementation: `10da601`. No push or deployment was performed.
 
 ## Goal and evidence
 
 The user reported a failing GitHub CI `npm audit` step after the demo merge.
-The current lockfile reproduces 3 findings: 1 moderate and 2 high, affecting
+The original lockfile reproduced 3 findings: 1 moderate and 2 high, affecting
 `postcss-selector-parser` 6.1.4, `source-map-js` 1.2.1 and Vite 8.2.0.
 The first two arrive through Tailwind/PostCSS; all three are development/build
 dependencies. Production serves the compiled frontend with Nginx, not Vite.
@@ -56,6 +56,10 @@ This is not a claim that the public site or developer machine was compromised.
 - Documented frontend dependency-volume renewal for local Docker acceptance:
   the existing anonymous `/app/node_modules` volume otherwise survives normal
   container recreation. No user containers or volumes were changed by this task.
+- Merge follow-up: only task/handoff documentation changed after the verified
+  implementation. Runtime code and dependencies remain identical to `10da601`;
+  the merge requires no additional smoke steps. The user authorized the merge
+  without separately reporting completion of the manual checklist below.
 
 ## Smoke
 
