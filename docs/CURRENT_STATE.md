@@ -5,6 +5,11 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Current work
 
+- 2026-12-06: Task `0051-discussion-sound-cues` (`04db01d`) passed the user's
+  smoke and is merged into local `main`. Starting discussion plays `sig1`;
+  entering team answer plays `sig3`; the 10-second cue is unchanged. The merge
+  did not change the tested runtime, push, or deploy it. The exact smoke is in
+  task 0051.
 - Task `0049-frontend-audit-fix` (`10da601`, branch `task/frontend-audit-fix`)
   is merged into local `main` at the user's request on 2026-11-14.
   The user's GitHub screenshot was reproduced: `npm audit` failed with 3 findings

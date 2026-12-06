@@ -135,6 +135,7 @@ def test_early_answer_is_direct_for_host_but_captain_request_needs_decision():
     approved = transition_resolve_strategy_request(reading, approve=True, now_ms=3_000)
     assert reading["game"]["phase"] == PHASE_TEAM_ANSWER
     assert reading["game"]["round"]["early_answer"] is True
+    assert approved.sounds == ("sig3",)
     assert [event.event_type for event in approved.events][:2] == [
         "strategy_request_approved",
         "early_answer_declared",
@@ -153,6 +154,7 @@ def test_early_answer_is_direct_for_host_but_captain_request_needs_decision():
     assert direct["game"]["phase"] == PHASE_TEAM_ANSWER
     assert direct["presentation"]["shared_media"] is None
     assert direct_effects.events[0].event_type == "author_hidden"
+    assert direct_effects.sounds == ("sig3",)
 
 
 def test_captain_request_has_five_seconds_but_host_has_the_full_base_minute():
@@ -431,6 +433,7 @@ def test_normal_repayment_enters_answer_without_timer_and_clears_debt():
     assert state["game"]["phase"] == PHASE_TEAM_ANSWER
     assert state["presentation"]["shared_media"] is None
     assert state["timer"]["discussion_deadline_ms"] is None
+    assert effects.sounds == ("sig3",)
     assert state["game"]["team"]["credit"] == {
         "used": True,
         "debt": False,

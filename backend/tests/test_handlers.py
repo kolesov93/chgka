@@ -173,6 +173,35 @@ def test_public_status_message_is_russian():
     }
 
 
+def test_discussion_and_answer_handlers_broadcast_distinct_cues_once(monkeypatch):
+    fake_sio = FakeSio()
+    state = create_initial_app_state(phase=PHASE_QUESTION_READING)
+    state["game"]["round"] = {"kind": "normal", "sector": 2}
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "players_list", [])
+
+    async def run():
+        await asyncio.gather(
+            main.admin_start_discussion("admin"),
+            main.admin_start_discussion("admin"),
+        )
+        await main.admin_ten_seconds("admin")
+        await asyncio.gather(
+            main.admin_team_answer("admin"),
+            main.admin_team_answer("admin"),
+        )
+
+    asyncio.run(run())
+
+    assert [(data, kwargs) for event, data, kwargs in fake_sio.events if event == "play_sound"] == [
+        ({"sound": "sig1"}, {}),
+        ({"sound": "sig2"}, {}),
+        ({"sound": "sig3"}, {}),
+    ]
+
+
 def test_concurrent_score_handlers_award_only_one_point(monkeypatch):
     fake_sio = FakeSio()
     state = create_initial_app_state(phase=PHASE_TEAM_ANSWER)

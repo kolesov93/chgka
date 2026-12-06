@@ -17,6 +17,8 @@ def test_internal_values_have_russian_display_labels_and_safe_fallbacks():
     assert media_type_label("image") == "изображение"
     assert media_type_label("UNKNOWN") == "медиа"
     assert sound_label("sector13") == "13-й сектор"
+    assert sound_label("sig1") == "сигнал начала обсуждения"
+    assert sound_label("sig3") == "сигнал ответа"
     assert sound_label("UNKNOWN") == "неизвестный звук"
 
 
