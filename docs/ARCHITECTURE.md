@@ -210,6 +210,12 @@ The normal admin panel keeps master volume, `Fade 3s`, and `Silence` together in
 
 Every later server sound command advances the generation synchronously before its first emit. Play/effect/spin restores normal output; Silence and transition recovery stops select stopped output; explicit shared-media Play/Pause/Stop cancels pending global completion. A sleeping fade checks its captured generation before stopping anything, so it cannot affect newer audio. Private admin preview is deliberately outside this shared control plane.
 
+The host's normal «Начать обсуждение» broadcasts `sig1` once when the base timer
+starts (including blitz/superblitz parts). The manual ten-second warning keeps
+`sig2`; entry to «Ответ команды» broadcasts `sig3`, including direct early and
+credit-repayment answers. Timer expiry itself does not advance the phase.
+Starting supplementary or borrowed minutes keeps its existing behavior.
+
 ## Question packs
 
 A pack contains 13 required sector directories named `01` through `13`. Each sector and every blitz part requires an author; city and a direct sibling author photo are optional. Question media remain under local `media/`. An optional root `intro.md` contains Markdown speech shown only to the admin through `pack_info`; media in that file are unsupported. An optional root `personal_questions.yaml` is a strict list of unique `{id, text}` objects; its plain text is sent only to the live host through a separate admin event.

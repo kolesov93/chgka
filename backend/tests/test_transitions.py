@@ -379,18 +379,31 @@ def test_spin_rejects_when_all_sectors_are_used_without_mutation():
     assert state["wheel"]["is_spinning"] is False
 
 
-def test_discussion_to_team_answer_flow_sets_timer_and_sound():
+@pytest.mark.parametrize(("kind", "duration_ms"), [
+    ("normal", 60_000),
+    ("blitz", 20_000),
+    ("superblitz", 20_000),
+])
+def test_discussion_to_team_answer_flow_sets_timer_and_sound(kind, duration_ms):
     state = create_initial_app_state(phase=PHASE_QUESTION_READING)
-    state["game"]["round"] = {"kind": "normal", "sector": 2}
+    round_ctx = {"kind": kind, "sector": 2}
+    if kind == "superblitz":
+        round_ctx["respondent"] = _respondent()
+    state["game"]["round"] = round_ctx
 
-    transition_start_discussion(state, deadline_ms=123_000)
+    effects = transition_start_discussion(state, deadline_ms=123_000)
     assert state["game"]["phase"] == PHASE_DISCUSSION
+    assert state["timer"]["started_at_ms"] == 123_000 - duration_ms
     assert state["timer"]["discussion_deadline_ms"] == 123_000
+    assert effects.sounds == ("sig1",)
+
+    effects = transition_ten_seconds(state, deadline_ms=120_000)
+    assert effects.sounds == ("sig2",)
 
     effects = transition_team_answer(state)
     assert state["game"]["phase"] == PHASE_TEAM_ANSWER
     assert state["timer"]["discussion_deadline_ms"] is None
-    assert effects.sounds == ("sig1",)
+    assert effects.sounds == ("sig3",)
 
 
 def test_start_discussion_hides_author_card_but_preserves_ordinary_media():

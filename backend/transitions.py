@@ -652,7 +652,8 @@ def transition_start_discussion(
                 else ()
             ),
             game_event("phase_changed", "Фаза: обсуждение", phase=PHASE_DISCUSSION),
-        )
+        ),
+        sounds=("sig1",),
     )
 
 
@@ -677,7 +678,7 @@ def transition_team_answer(state: AppState) -> TransitionEffects:
                 phase=PHASE_TEAM_ANSWER,
             ),
         ),
-        sounds=("sig1",),
+        sounds=("sig3",),
     )
 
 
@@ -748,7 +749,7 @@ def transition_early_answer(
                 phase=PHASE_TEAM_ANSWER,
             ),
         ),
-        sounds=("sig1",),
+        sounds=("sig3",),
     )
 
 
@@ -1245,7 +1246,7 @@ def transition_repayment_answer(state: AppState) -> TransitionEffects:
     completed = _complete_credit_repayment(state, round_ctx)
     if completed is not None:
         events.append(completed)
-    return TransitionEffects(events=tuple(events), sounds=("sig1",))
+    return TransitionEffects(events=tuple(events), sounds=("sig3",))
 
 
 def transition_select_respondent(
