@@ -21,6 +21,28 @@ import {
   timerSegmentLabel,
 } from '../gameMinutes';
 
+function VolumeSlider({ label, value, onChange }) {
+  const percent = `${Math.round(value * 100)}%`;
+  return (
+    <label className="flex min-w-0 flex-col gap-0.5">
+      <span className="flex justify-between gap-1 text-xs leading-4 text-slate-400">
+        <span className="font-semibold">{label}</span>
+        <span aria-hidden="true" className="shrink-0 tabular-nums">{percent}</span>
+      </span>
+      <input
+        type="range"
+        min="0"
+        max="1"
+        step="0.05"
+        value={value}
+        aria-valuetext={percent}
+        onChange={(event) => onChange(event.target.valueAsNumber)}
+        className="h-2 w-full min-w-0 cursor-pointer appearance-none rounded-lg bg-slate-700 accent-yellow-500"
+      />
+    </label>
+  );
+}
+
 export function AdminControls({
   gameState,
   gameSettings,
@@ -519,24 +541,18 @@ export function AdminControls({
 
         {questionMode && mediaPanel}
 
-        <div className={`bg-slate-900/50 rounded-lg border border-slate-700 flex flex-col ${questionMode ? 'gap-2 p-2' : 'gap-3 p-3'}`}>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500 uppercase font-bold">Звук</span>
-            <input
-              type="range"
-              aria-label="Общая громкость"
-              min="0"
-              max="1"
-              step="0.05"
-              value={gameSettings?.volume ?? 1.0}
-              onChange={(event) => {
-                socket.emit('admin_volume', { volume: parseFloat(event.target.value) });
-              }}
-              className="flex-1 h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-yellow-500"
+        <div className={`bg-slate-900/50 rounded-lg border border-slate-700 flex flex-col ${questionMode ? 'gap-1.5 p-2' : 'gap-3 p-3'}`}>
+          <div className="grid grid-cols-2 gap-3">
+            <VolumeSlider
+              label="Звуки игры"
+              value={gameSettings?.volume ?? 1}
+              onChange={(volume) => socket.emit('admin_volume', { volume })}
             />
-            <span className="text-xs text-slate-400 w-8 text-right">
-              {Math.round((gameSettings?.volume ?? 1.0) * 100)}%
-            </span>
+            <VolumeSlider
+              label="Медиа вопроса"
+              value={gameSettings?.media_volume ?? 1}
+              onChange={(volume) => socket.emit('admin_media_volume', { volume })}
+            />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <button

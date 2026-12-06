@@ -54,10 +54,11 @@ function GameApp({ entrypoint }) {
   } = useGameSession(entrypoint);
 
   const soundFadeMultiplier = useSoundFade(gameSettings?.sound_control);
-  const effectiveMediaVolume = (gameSettings?.volume ?? 1) * soundFadeMultiplier;
+  const gameSoundVolume = gameSettings?.volume ?? 1;
+  const effectiveMediaVolume = (gameSettings?.media_volume ?? 1) * soundFadeMultiplier;
   const { playSound, stopAllSounds } = useGameSound(
     gameState,
-    gameSettings?.volume,
+    gameSoundVolume,
     soundFadeMultiplier,
   );
   useSocketSoundEvents(playSound, stopAllSounds);
@@ -195,7 +196,7 @@ function GameApp({ entrypoint }) {
           <div className="w-full">
             <BlackboxAudio
               blackbox={blackbox}
-              volume={effectiveMediaVolume}
+              volume={gameSoundVolume * soundFadeMultiplier}
               onEnded={isAdmin
                 ? (payload) => socket.emit('admin_blackbox_ended', payload)
                 : null}

@@ -5,6 +5,11 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Current work
 
+- 2026-12-06: Task `0052-separate-media-volume`, branch `task/separate-media-volume`,
+  separates host-controlled in-game audio from question/answer audio and video.
+  Both levels are synchronized on reconnect; shared Fade and Stop still apply to
+  both without clearing the sliders. Local automated checks passed. Manual smoke
+  is pending; see task 0052. No merge, push or deployment yet.
 - 2026-12-06: Task `0051-discussion-sound-cues` (`04db01d`) passed the user's
   smoke and is merged into local `main`. Starting discussion plays `sig1`;
   entering team answer plays `sig3`; the 10-second cue is unchanged. The merge

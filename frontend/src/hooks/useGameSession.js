@@ -22,7 +22,7 @@ import {
 
 export function useGameSession(entrypoint) {
   const [gameState, setGameState] = useState(null);
-  const [gameSettings, setGameSettings] = useState({ volume: 1.0, sound_control: null });
+  const [gameSettings, setGameSettings] = useState({ volume: 1.0, media_volume: 1.0, sound_control: null });
   const [players, setPlayers] = useState([]);
   const [myRole, setMyRole] = useState('player');
   const [myName, setMyName] = useState('');

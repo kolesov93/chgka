@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import logging
+import math
 import secrets
 import os
 import time
@@ -307,6 +308,7 @@ async def _captain_actor_for_sid(sid: str) -> Optional[dict[str, str]]:
 
 global_settings = {
     "volume": 1.0,
+    "media_volume": 1.0,
     "sound_control": create_sound_control_state(),
 }
 
@@ -319,6 +321,7 @@ def _public_settings(*, now_ms: Optional[int] = None) -> dict:
     timestamp_ms = _now_ms() if now_ms is None else now_ms
     return {
         "volume": global_settings["volume"],
+        "media_volume": global_settings["media_volume"],
         "sound_control": public_sound_control(
             global_settings["sound_control"],
             now_ms=timestamp_ms,
@@ -2697,18 +2700,30 @@ async def admin_sound(sid, data):
     await emit_settings_update()
     await sio.emit('play_sound', data)
 
-@sio.event
-async def admin_volume(sid, data):
-    if not await require_admin(sid):
+async def _update_volume(sid, data, *, setting: str):
+    if not await require_admin(sid) or not isinstance(data, dict):
         return
-    
+    raw_volume = data.get("volume")
+    if isinstance(raw_volume, bool):
+        return
     try:
-        vol = float(data.get('volume', 1.0))
-        vol = max(0.0, min(1.0, vol))
-        global_settings["volume"] = vol
-        await emit_settings_update()
-    except ValueError:
-        pass
+        volume = float(raw_volume)
+    except (TypeError, ValueError, OverflowError):
+        return
+    if not math.isfinite(volume):
+        return
+    global_settings[setting] = max(0.0, min(1.0, volume))
+    await emit_settings_update()
+
+
+@sio.event
+async def admin_volume(sid, data=None):
+    await _update_volume(sid, data, setting="volume")
+
+
+@sio.event
+async def admin_media_volume(sid, data=None):
+    await _update_volume(sid, data, setting="media_volume")
 
 @sio.event
 async def admin_stop_sounds(sid):
