@@ -1,4 +1,4 @@
-export function UserHeader({ name, role, onLogout }) {
+export function UserHeader({ name, role, onLogout, onOpenPlayerView }) {
   return (
     <div className="absolute top-4 right-4 flex items-center gap-4">
       {name && (
@@ -8,6 +8,15 @@ export function UserHeader({ name, role, onLogout }) {
         >
           {role === 'admin' ? <span className="text-yellow-500">Ведущий</span> : name}
         </div>
+      )}
+      {onOpenPlayerView && (
+        <button
+          type="button"
+          onClick={onOpenPlayerView}
+          className="rounded bg-indigo-800 px-3 py-2 text-xs font-bold tracking-wider text-slate-100 hover:bg-indigo-700"
+        >
+          Вид игрока
+        </button>
       )}
       <button
         onClick={onLogout}

@@ -5,6 +5,11 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Current work
 
+- 2026-12-07: Task `0053-player-view-window`, branch `task/player-view-window`,
+  opens a separate live, silent mirror of the ordinary player from the host
+  toolbar. It reuses the actual player view without another socket, login or
+  participant. Stacked on task 0052 for local testing; manual smoke is pending.
+  Neither branch was merged, pushed or deployed as part of this task.
 - 2026-12-06: Task `0052-separate-media-volume`, branch `task/separate-media-volume`,
   separates host-controlled in-game audio from question/answer audio and video.
   Both levels are synchronized on reconnect; shared Fade and Stop still apply to

@@ -337,6 +337,9 @@ export function useGameSession(entrypoint) {
     socket.on('admin_game_mode_update', onAdminGameModeUpdate);
     socket.on('admin_award_update', onAdminAwardUpdate);
 
+    // The singleton can connect between the first render and listener setup.
+    setIsConnected(socket.connected);
+
     return () => {
       socket.off('connect', onConnect);
       socket.off('disconnect', onDisconnect);

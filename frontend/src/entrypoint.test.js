@@ -6,15 +6,31 @@ import {
   ADMIN_HISTORY_PATH,
   ENTRYPOINT_ADMIN,
   ENTRYPOINT_ADMIN_HISTORY,
+  ENTRYPOINT_PLAYER_VIEW,
   ENTRYPOINT_PLAYER,
   ENTRYPOINT_DEMO,
   DEMO_ENTRY_PATH,
+  PLAYER_VIEW_PATH,
   PLAYER_ENTRY_PATH,
   entrypointDocumentTitle,
   entrypointLoginSubtitle,
   resolveEntrypoint,
   isAdminEntrypoint,
 } from './entrypoint.js';
+
+test('player mirror is a separate exact entrypoint, not a host or player login', () => {
+  for (const path of ['/admin/player-view', '/admin/player-view/']) {
+    assert.deepEqual(resolveEntrypoint(path), {
+      entrypoint: ENTRYPOINT_PLAYER_VIEW, canonicalPath: PLAYER_VIEW_PATH,
+    });
+  }
+  assert.deepEqual(resolveEntrypoint('/chgka/admin/player-view/', '/chgka/'), {
+    entrypoint: ENTRYPOINT_PLAYER_VIEW, canonicalPath: '/chgka/admin/player-view',
+  });
+  assert.equal(resolveEntrypoint('/admin/player-view/more').entrypoint, ENTRYPOINT_PLAYER);
+  assert.equal(isAdminEntrypoint(ENTRYPOINT_PLAYER_VIEW), false);
+  assert.equal(entrypointDocumentTitle(ENTRYPOINT_PLAYER_VIEW), 'Что? Где? Когда? — Вид игрока');
+});
 
 test('demo has an exact public entrypoint under root and a deployment prefix', () => {
   for (const path of ['/demo', '/demo/']) {

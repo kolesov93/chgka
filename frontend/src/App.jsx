@@ -13,6 +13,7 @@ import { BlackboxAudio, BlackboxScreen } from './components/BlackboxPresentation
 import { FinalScreen } from './components/FinalScreen';
 import { IntroScreen } from './components/IntroScreen';
 import { NotificationsPanel } from './components/NotificationsPanel';
+import { PlayerView } from './components/PlayerView';
 import { SharedMediaRenderer } from './components/SharedMediaRenderer';
 import { UserHeader } from './components/UserHeader';
 import { RespondentBanner } from './components/RespondentBanner';
@@ -24,6 +25,8 @@ import { useGameSound } from './hooks/useGameSound';
 import { useSocketSoundEvents } from './hooks/useSocketSoundEvents';
 import { useSoundFade } from './hooks/useSoundFade';
 import { useAdminQuestionMedia } from './hooks/useAdminQuestionMedia';
+import { usePlayerMirror } from './hooks/usePlayerMirror';
+import { markIntroBoundaryReady } from './mediaPrefetch';
 import { socket } from './socket';
 import { phaseLabel } from './uiText';
 import { ENTRYPOINT_ADMIN_HISTORY } from './entrypoint';
@@ -71,7 +74,6 @@ function GameApp({ entrypoint }) {
   const isGameOver = phase === 'GAME_OVER';
   const round = gameState?.round || null;
   const showTableForAdmin = isPreRound || !!gameState?.is_spinning;
-  const showPlayerGameStage = !isAdmin && !isIntro && !isGameOver;
   const sharedMedia = gameState?.shared_media || null;
   const blackbox = gameState?.blackbox || null;
   const questionPanelKey = `${round?.sector ?? ''}:${round?.kind ?? ''}:${round?.part_index ?? ''}`;
@@ -104,7 +106,19 @@ function GameApp({ entrypoint }) {
     playSound,
   });
 
-  const userHeader = <UserHeader name={myName} role={myRole} onLogout={logout} />;
+  const playerMirror = usePlayerMirror({ isAdmin, isConnected, gameState });
+  const userHeader = (
+    <UserHeader
+      name={myName}
+      role={myRole}
+      onLogout={() => { playerMirror.close(); logout(); }}
+      onOpenPlayerView={isAdmin ? () => {
+        if (!playerMirror.open()) {
+          addNotification({ type: 'warning', message: 'Разрешите всплывающие окна для сайта и нажмите «Вид игрока» ещё раз.' });
+        }
+      } : undefined}
+    />
+  );
   const notificationsPanel = (
     <NotificationsPanel notifications={notifications} onDismiss={dismissNotification} />
   );
@@ -155,14 +169,7 @@ function GameApp({ entrypoint }) {
     return (
       <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center relative">
         {userHeader}
-        <div className="text-center">
-          <h1 className="text-4xl font-bold mb-4 text-yellow-500">Ожидание начала игры</h1>
-          <p className="text-sm text-slate-500">
-            {gameState?.award?.mode === 'none'
-              ? 'После игры голосования не будет'
-              : 'После игры выберем лучшего игрока или вопрос'}
-          </p>
-        </div>
+        <PlayerView gameState={gameState} />
       </div>
     );
   }
@@ -181,11 +188,11 @@ function GameApp({ entrypoint }) {
           )}
         </div>
 
-        {!isIntro && !showPlayerGameStage && !showHostQuestionStage && <ScoreBoard score={gameState?.score} />}
+        {isAdmin && !isIntro && !showHostQuestionStage && <ScoreBoard score={gameState?.score} />}
 
-        {!isIntro && !showPlayerGameStage && !showHostQuestionStage && <TeamResources team={gameState?.team} />}
+        {isAdmin && !isIntro && !showHostQuestionStage && <TeamResources team={gameState?.team} />}
 
-        {!isIntro && !isGameOver && !showPlayerGameStage && !showHostQuestionStage && (
+        {isAdmin && !isIntro && !isGameOver && !showHostQuestionStage && (
           <RespondentBanner
             respondent={round?.respondent}
             superblitz={round?.kind === 'superblitz'}
@@ -204,18 +211,32 @@ function GameApp({ entrypoint }) {
           </div>
         )}
 
-        {isIntro ? (
+        {!isAdmin ? (
+          <PlayerView
+            gameState={gameState}
+            mediaVolume={effectiveMediaVolume}
+            onIntroBoundaryReady={markIntroBoundaryReady}
+          >
+            <CaptainControls
+              gameState={gameState}
+              myGroupId={myGroupId}
+              isConnected={isConnected}
+              addNotification={addNotification}
+            />
+          </PlayerView>
+        ) : isIntro ? (
           <div className="mb-4 flex w-full justify-center">
             <IntroScreen
               intro={gameState?.intro}
-              isAdmin={isAdmin}
-              introHtml={isAdmin ? packInfo?.intro_html : null}
+              isAdmin
+              introHtml={packInfo?.intro_html}
+              onBoundaryReady={markIntroBoundaryReady}
             />
           </div>
         ) : isGameOver ? (
           <div className="w-full flex justify-center mb-4">
             <FinalScreen score={gameState?.score} award={gameState?.award}>
-              {isAdmin && gameState?.award?.status !== 'finalized' ? (
+              {gameState?.award?.status !== 'finalized' ? (
                 <div className="mt-4 w-full max-w-xl">
                   <AwardVotingControls
                     award={adminAward}
@@ -226,36 +247,7 @@ function GameApp({ entrypoint }) {
               ) : undefined}
             </FinalScreen>
           </div>
-        ) : showPlayerGameStage ? (
-          <div className="grid w-full items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
-            <div className="flex min-w-0 justify-center">
-              {blackbox ? (
-                <BlackboxScreen />
-              ) : (
-                <SharedMediaRenderer media={sharedMedia} volume={effectiveMediaVolume}>
-                  <GameTable
-                    gameState={gameState}
-                    fitViewport
-                  />
-                </SharedMediaRenderer>
-              )}
-            </div>
-            <aside className="flex w-full flex-col items-center lg:sticky lg:top-4">
-              <ScoreBoard score={gameState?.score} />
-              <TeamResources team={gameState?.team} />
-              <RespondentBanner
-                respondent={round?.respondent}
-                superblitz={round?.kind === 'superblitz'}
-              />
-              <CaptainControls
-                gameState={gameState}
-                myGroupId={myGroupId}
-                isConnected={isConnected}
-                addNotification={addNotification}
-              />
-            </aside>
-          </div>
-        ) : isAdmin && !showTableForAdmin ? (
+        ) : !showTableForAdmin ? (
           <div className="w-full flex justify-center mb-4">
             <div className="w-full">
               <AdminQuestionPanel
@@ -274,7 +266,7 @@ function GameApp({ entrypoint }) {
             <SharedMediaRenderer media={sharedMedia} volume={effectiveMediaVolume}>
               <GameTable
                 gameState={gameState}
-                isAdmin={isAdmin}
+                isAdmin
                 questionTitles={packInfo?.question_titles || null}
               />
             </SharedMediaRenderer>
@@ -305,9 +297,9 @@ function GameApp({ entrypoint }) {
     <div
       className={`min-h-screen p-4 text-white relative ${
         showHostQuestionStage
-          ? 'pt-16'
+          ? ''
           : 'flex flex-col lg:flex-row lg:items-start lg:justify-center gap-8'
-      } ${isAdmin ? 'bg-indigo-950' : 'bg-slate-900'}`}
+      } ${isAdmin ? 'bg-indigo-950 pt-16' : 'bg-slate-900'}`}
     >
       {notificationsPanel}
       {userHeader}
