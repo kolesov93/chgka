@@ -1,25 +1,28 @@
 # CHGKA: current state
 
-Snapshot: 2026-11-14. This file is a handoff, not a cumulative changelog;
-completed decisions and verification history live in `docs/tasks/`.
+Updated 2026-12-17. See `docs/tasks/` for decisions and verification history.
 
 ## Current work
 
-- 2026-12-07: Task `0053-player-view-window`, branch `task/player-view-window`,
-  opens a separate live, silent mirror of the ordinary player from the host
-  toolbar. It reuses the actual player view without another socket, login or
-  participant. Stacked on task 0052 for local testing; manual smoke is pending.
-  Neither branch was merged, pushed or deployed as part of this task.
-- 2026-12-06: Task `0052-separate-media-volume`, branch `task/separate-media-volume`,
-  separates host-controlled in-game audio from question/answer audio and video.
-  Both levels are synchronized on reconnect; shared Fade and Stop still apply to
-  both without clearing the sliders. Local automated checks passed. Manual smoke
-  is pending; see task 0052. No merge, push or deployment yet.
-- 2026-12-06: Task `0051-discussion-sound-cues` (`04db01d`) passed the user's
-  smoke and is merged into local `main`. Starting discussion plays `sig1`;
-  entering team answer plays `sig3`; the 10-second cue is unchanged. The merge
-  did not change the tested runtime, push, or deploy it. The exact smoke is in
-  task 0051.
+- On 2026-12-17, `main` incorporated tasks 0052 and 0053 together in `32fa593`
+  and the demo-only deployment policy, documentation and tests from `befc9f5`.
+  This integration leaves the deployed release and access policy unchanged.
+- Task `0053-player-view-window` (`14bab6a`) adds a silent player mirror to the
+  host toolbar. It reuses the ordinary player view without another socket,
+  login or participant. Manual acceptance is pending.
+- Task `0052-separate-media-volume` (`3ae8d55`) separates in-game sounds from
+  question and answer media. Both levels survive reconnects. Fade and Stop
+  affect both channels and preserve the slider settings. Manual acceptance
+  is pending.
+- Task `0051-discussion-sound-cues` (`04db01d`) passed manual acceptance and
+  was merged on 2026-12-06. Discussion starts with `sig1` and team answers
+  with `sig3`. The 10-second cue is unchanged.
+- Task `0050-demo-only-deployment` deployed `1efc1f0` on 2026-11-14. The host
+  policy allowed the demo and built-in assets, redirected the base path to
+  the demo and returned uncached 404 responses for game logins, history,
+  direct index.html, Socket.IO, question media, intro and author endpoints.
+  The policy persists across container updates. See task 0050 for the
+  recorded rollout checks and pending phone and audio checks.
 - Task `0049-frontend-audit-fix` (`10da601`, branch `task/frontend-audit-fix`)
   is merged into local `main` at the user's request on 2026-11-14.
   The user's GitHub screenshot was reproduced: `npm audit` failed with 3 findings
@@ -31,7 +34,8 @@ completed decisions and verification history live in `docs/tasks/`.
   frontend tests in 31 files, all 45 Chromium regressions, and root + `/chgka/`
   production builds passed. The merge adds only documentation updates; runtime
   code and dependencies match the verified revision. No push or deployment was
-  performed; remote CI for the fix is pending. See task 0049 for the preserved
+  performed during the merge; the user subsequently pushed and reported green
+  CI. See task 0049 for the preserved
   smoke and Docker command that also renews the frontend dependency volume.
 - Task `0048-public-demo` (`80cafbc`, branch `task/demo-mode`) is merged into
   local `main` at the user's request on 2026-11-14. Public `/demo` (`/chgka/demo` in
@@ -45,11 +49,10 @@ completed decisions and verification history live in `docs/tasks/`.
   audio can be retried with the same button. No backend/API/dependency changes.
   No runtime changes were introduced during merge; only the handoff/task status
   was updated. No push or deployment was performed.
-- Last direct read-only GitHub verification on 2026-11-14, before merging task
-  0049: remote `main` was `3adaf528ffaba26204770e02bde5f5c4500ad237`; the user
-  pushed the demo merge. Remote state was not refreshed during this merge.
-  Its frontend CI audit failure is addressed by task 0049 above. No credentials,
-  SSH configuration or remote settings were changed.
+- GitHub verification on 2026-11-14, before deployment:
+  remote `main` was `1efc1f0ad84db10788fbcf77c0daa415e4c7e9b6`; the user
+  reported green CI. No Git credentials, SSH configuration or remote settings
+  were changed.
 - Task 0048 checks: 31 frontend test files and 45 Chromium regressions passed,
   including isolated production builds/routes under `/` and `/chgka/`, no
   backend requests/App chunk/session changes on demo, real finite animation,
@@ -96,12 +99,14 @@ completed decisions and verification history live in `docs/tasks/`.
 
 - Separate player, host and history entrypoints; grouped physical participants,
   group admission/kick/reconnect, captain and per-question respondent.
-- Public isolated device-check demo, merged into local `main` but not deployed;
-  no authentication, questions or live-game connection.
+- Public isolated device-check demo is deployed under `/chgka/demo`; no
+  authentication, questions or live-game connection. Full-game public access
+  is temporarily disabled by host Nginx at the user's request.
 - Intro with optional music, pack-backed authors, skip-to-game; normal, blitz
   and superblitz rounds; synchronized wheel and audio timeline after reconnect.
-- Host-controlled image/audio/video and author presentation, black box, sound
-  fade/stop/volume, early-answer requests, earned minutes and credit repayment.
+- Host-controlled media and author presentation, a silent player mirror,
+  black box, separate sound and media levels, shared fade/stop, early-answer
+  requests, earned minutes and credit repayment.
 - Live Ops recovery, full meeting termination, optional host-only lead-ins,
   persistent personal-question marks with recipient balance, and host-recorded
   post-game best-player/question voting.
@@ -118,15 +123,19 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Deployment and release acceptance
 
-- Last recorded deployment: 2026-08-26, exact commit
-  `0ad784aca4244cf25d994503e3e7c0e8bda42bc1`, release `0ad784aca424`.
-  At deployment both containers were healthy; HTTPS/WSS, origin rejection,
-  static audio, SQLite integrity and backup checks passed. This is a historical
-  verification, not a claim about the VPS's live status today.
-- No production smoke acceptance after that deployment is recorded in this
-  conversation. `v0.1.0` has not been created locally. The installed pack was
-  an independently stored sample with no personal questions; confirm/update
-  that pack explicitly if those questions are wanted for the real game.
+- Last deployment: 2026-11-14, exact commit
+  `1efc1f0ad84db10788fbcf77c0daa415e4c7e9b6`, release `1efc1f0ad84d`.
+  Both containers were healthy; public demo/static delivery and blocked game/
+  API routes, SQLite integrity and backup checks passed. This records that
+  deployment's verification, not continuous monitoring of live VPS status.
+- Pre-deploy backup: `backups/chgka-20261114T203246Z.sqlite3`; previous release
+  `0ad784aca424` and its images were retained for rollback. The existing pack
+  was not replaced: validation reports 13 sectors and no personal questions.
+- Host policy bundle: `ops/demo-only-1efc1f0ad84d/deployment/`, from `810e07e`.
+  Its `set-public-mode.sh full` explicitly reopens the game with operator sudo;
+  do not run it without the user's request. Current host policy is demo-only.
+  Manual demo smoke is pending. Full-game public acceptance and `v0.1.0` remain
+  deferred until the user requests reopening; no tag was created.
 - Production routes are `/chgka/play`, `/chgka/admin` and
   `/chgka/admin/history`. `/chgka/history` is not a history entrypoint.
 - The real hostname, password, persistent pack and SQLite are external
@@ -153,12 +162,11 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Next continuation
 
-1. Push local `main` with task 0049's dependency fix and confirm remote CI.
-   Finish any outstanding manual acceptance checks from tasks 0046/0049;
-   this merge introduces no new runtime changes or additional smoke steps.
-2. Deploy the accepted committed revision through the runbook, including the
-   public demo at `/chgka/demo`. Complete
-   production smoke, then tag that accepted revision `v0.1.0`.
+1. Rehearse locally with a real player session to verify both volume controls
+   and the silent player mirror. See tasks 0052 and 0053. Task 0050 also
+   records the remaining manual demo checks.
+2. Keep demo-only public access until explicitly asked to reopen the game.
+   Full-game production acceptance and any `v0.1.0` tag remain deferred.
 3. Choose further work from `ROADMAP.md`; no new feature blocks the practical
    release beyond the accepted fixes and release acceptance above.
 

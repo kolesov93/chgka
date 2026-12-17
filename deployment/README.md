@@ -109,6 +109,53 @@ If validation fails, do not reload. Restore the site backup and run `nginx -t`
 again. The CHGKA include does not replace or rename the existing `/movieclub`,
 `/books`, `/podcasts`, or root locations.
 
+## Temporary public demo-only access
+
+The public demo at `/chgka/demo` does not need a backend session. To publish
+only the demo, replace the host's CHGKA location include with
+`deployment/nginx/chgka-demo-only-location.conf`. Do not add it alongside the
+full-game include: both define CHGKA locations.
+
+From a reviewed deployment checkout/bundle on the VPS, run in your own terminal:
+
+```bash
+sudo sh deployment/set-public-mode.sh demo-only
+```
+
+The script changes only `/etc/nginx/snippets/chgka-location.conf`, saves a
+root-only backup under `/var/backups/chgka-nginx/`, validates Nginx and reloads
+it. If validation or reload fails, it restores the previous include. It does
+not change the HTTPS server, TLS, other sites, containers or production env.
+
+In demo-only mode, `/chgka` and `/chgka/` temporarily redirect to `/chgka/demo`;
+only that page and built-in `/assets/`, `/images/`, `/sounds/` are proxied.
+All other CHGKA paths return uncached 404, including `/play`, `/admin`,
+`/admin/history`, `/index.html`, Socket.IO (polling and WebSocket), `/media`,
+`/author-assets` and `/intro`. This is a public routing gate, not a separate
+build or a password change. The internal services stay healthy and backups
+continue normally. Keep the loopback-only frontend and unpublished backend.
+
+In this mode, use `https://example.com/chgka/demo` for public health/smoke
+commands below instead of `/chgka/play`: a 404 for game pages is intentional.
+The currently deployed demo-only operator bundle is recorded in
+`docs/CURRENT_STATE.md`; it can be outside `current` so an application update
+does not remove the access policy or the command used to reopen it.
+
+Enable and verify this gate **before** switching to a new application release.
+Replacing the backend during the deployment also closes pre-existing game
+connections. An Nginx graceful reload alone does not terminate existing
+WebSocket connections immediately.
+
+To deliberately reopen the game later, use the same reviewed bundle:
+
+```bash
+sudo sh deployment/set-public-mode.sh full
+```
+
+Then check game login routes and WebSocket/origin behavior before starting a
+game. Reopening public access is a separate explicit operator action; updating
+application containers does not remove the demo-only policy.
+
 ## Password-attempt protection and proxy trust
 
 Five wrong passwords in 60 seconds trigger a fixed 60-second cooldown for
