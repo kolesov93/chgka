@@ -97,7 +97,11 @@ def _isolated_global_settings(monkeypatch):
     monkeypatch.setattr(
         main,
         "global_settings",
-        {"volume": 1.0, "sound_control": create_sound_control_state()},
+        {
+            "volume": 1.0,
+            "media_volume": 1.0,
+            "sound_control": create_sound_control_state(),
+        },
     )
     journal = GameJournal(":memory:", default_mode=MODE_DEBUG)
     journal.initialize()
@@ -2816,7 +2820,59 @@ def test_live_ops_handlers_require_admin(monkeypatch):
     assert fake_sio.events == []
 
 
-def test_sound_fade_stops_shared_audio_and_publishes_stopped_mode(monkeypatch):
+def test_volume_settings_update_independent_channels_and_sync_on_reconnect(monkeypatch):
+    fake_sio = FakeSio(yield_on_emit=False)
+    _authorized_admin(monkeypatch, fake_sio)
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "app_state", create_initial_app_state())
+
+    async def run():
+        await main.admin_volume("admin", {"volume": 0.05})
+        await main.admin_media_volume("admin", {"volume": 0.8})
+        await main.connect("reconnected", {})
+
+    asyncio.run(run())
+
+    settings = [
+        (payload["volume"], payload["media_volume"], kwargs.get("to"))
+        for event, payload, kwargs in fake_sio.events
+        if event == "settings_update"
+    ]
+    assert settings == [
+        (0.05, 1.0, None),
+        (0.05, 0.8, None),
+        (0.05, 0.8, "reconnected"),
+    ]
+
+
+@pytest.mark.parametrize("setting, handler", [
+    ("volume", main.admin_volume),
+    ("media_volume", main.admin_media_volume),
+])
+def test_volume_settings_validate_payload_and_require_admin(monkeypatch, setting, handler):
+    fake_sio = FakeSio(yield_on_emit=False)
+    _authorized_admin(monkeypatch, fake_sio)
+    monkeypatch.setattr(main, "sio", fake_sio)
+
+    async def run():
+        await handler("player", {"volume": 0.4})
+        await handler("admin")
+        for payload in ({}, [], {"volume": None}, {"volume": True},
+                        {"volume": "loud"}, {"volume": float("nan")},
+                        {"volume": float("inf")}):
+            await handler("admin", payload)
+        assert main.global_settings[setting] == 1.0
+        assert not fake_sio.events
+
+        await handler("admin", {"volume": -0.5})
+        await handler("admin", {"volume": 1.5})
+
+    asyncio.run(run())
+
+    assert [payload[setting] for _event, payload, _kwargs in fake_sio.events] == [0.0, 1.0]
+
+
+def test_sound_fade_stops_shared_audio_and_preserves_channel_volumes(monkeypatch):
     fake_sio = FakeSio(yield_on_emit=False)
     state = create_initial_app_state(phase=PHASE_QUESTION_READING)
     state["presentation"]["shared_media"] = {
@@ -2834,12 +2890,16 @@ def test_sound_fade_stops_shared_audio_and_publishes_stopped_mode(monkeypatch):
     monkeypatch.setattr(main, "app_state", state)
     monkeypatch.setattr(main.time, "time", lambda: 1.0)
 
-    async def finish_immediately(_duration):
-        return None
+    async def update_media_gain_during_fade(_duration):
+        await main.admin_media_volume("admin", {"volume": 0.4})
 
-    monkeypatch.setattr(main.asyncio, "sleep", finish_immediately)
+    monkeypatch.setattr(main.asyncio, "sleep", update_media_gain_during_fade)
 
-    response = asyncio.run(main.admin_fade_sounds("admin"))
+    async def run():
+        await main.admin_volume("admin", {"volume": 0.05})
+        return await main.admin_fade_sounds("admin")
+
+    response = asyncio.run(run())
 
     assert response == {"ok": True, "completed": True}
     assert state["presentation"]["shared_media"]["playback_state"] == "stopped"
@@ -2848,9 +2908,14 @@ def test_sound_fade_stops_shared_audio_and_publishes_stopped_mode(monkeypatch):
     settings = [
         data for event, data, _kwargs in fake_sio.events if event == "settings_update"
     ]
-    assert [payload["sound_control"]["mode"] for payload in settings] == [
-        "fading",
-        "stopped",
+    assert [
+        (payload["volume"], payload["media_volume"], payload["sound_control"]["mode"])
+        for payload in settings
+    ] == [
+        (0.05, 1.0, "normal"),
+        (0.05, 1.0, "fading"),
+        (0.05, 0.4, "fading"),
+        (0.05, 0.4, "stopped"),
     ]
     assert sum(event == "stop_sound" for event, _, _ in fake_sio.events) == 1
     assert any("Затухание звука" in entry for entry in state["logs"])

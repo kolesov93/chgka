@@ -9,7 +9,7 @@ import {
 } from '../mediaPlayback';
 
 
-export function SynchronizedMedia({ media, volume = 1, onEnded, source = null, compact = false }) {
+export function SynchronizedMedia({ media, volume = 1, muted = false, onEnded, source = null, compact = false }) {
   const elementRef = useRef(null);
   const snapshotReceivedAtRef = useRef(Date.now());
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
@@ -25,7 +25,9 @@ export function SynchronizedMedia({ media, volume = 1, onEnded, source = null, c
     const element = elementRef.current;
     if (!element || !media) return;
 
-    const elapsedSinceSnapshotMs = Date.now() - snapshotReceivedAtRef.current;
+    // The mirror can mount with a snapshot that the host received earlier.
+    const receivedAtMs = media.received_at_ms ?? snapshotReceivedAtRef.current;
+    const elapsedSinceSnapshotMs = Math.max(0, Date.now() - receivedAtMs);
     const targetSeconds = playbackPositionSeconds(media, elapsedSinceSnapshotMs);
     if (shouldSeek(element.currentTime, targetSeconds)) {
       try {
@@ -69,6 +71,7 @@ export function SynchronizedMedia({ media, volume = 1, onEnded, source = null, c
   const commonProps = {
     ref: attachElement,
     src: source || mediaUrl(media.media_id),
+    muted,
     preload: 'auto',
     onLoadedMetadata: synchronize,
     onEnded: reportEnded,
@@ -92,7 +95,7 @@ export function SynchronizedMedia({ media, volume = 1, onEnded, source = null, c
           onClick={unlockPlayback}
           className="bg-yellow-500 hover:bg-yellow-400 text-black px-4 py-2 rounded font-bold text-xs uppercase tracking-wider"
         >
-          Разрешить воспроизведение
+          {muted ? 'Запустить видео в этом окне' : 'Разрешить воспроизведение'}
         </button>
       )}
     </div>

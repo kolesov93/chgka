@@ -5,6 +5,16 @@ completed decisions and verification history live in `docs/tasks/`.
 
 ## Current work
 
+- 2026-12-07: Task `0053-player-view-window`, branch `task/player-view-window`,
+  opens a separate live, silent mirror of the ordinary player from the host
+  toolbar. It reuses the actual player view without another socket, login or
+  participant. Stacked on task 0052 for local testing; manual smoke is pending.
+  Neither branch was merged, pushed or deployed as part of this task.
+- 2026-12-06: Task `0052-separate-media-volume`, branch `task/separate-media-volume`,
+  separates host-controlled in-game audio from question/answer audio and video.
+  Both levels are synchronized on reconnect; shared Fade and Stop still apply to
+  both without clearing the sliders. Local automated checks passed. Manual smoke
+  is pending; see task 0052. No merge, push or deployment yet.
 - 2026-12-06: Task `0051-discussion-sound-cues` (`04db01d`) passed the user's
   smoke and is merged into local `main`. Starting discussion plays `sig1`;
   entering team answer plays `sig3`; the 10-second cue is unchanged. The merge

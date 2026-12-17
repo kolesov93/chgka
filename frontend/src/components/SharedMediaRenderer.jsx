@@ -1,9 +1,9 @@
-import { authorPhotoAssetUrl, mediaUrl } from '../socket';
+import { authorPhotoAssetUrl, mediaUrl } from '../mediaUrls';
 import { authorMediaCaption, authorMediaSource, isAuthorMedia } from '../authorMedia';
 import { playbackStateLabel } from '../uiText';
 import { SynchronizedMedia } from './SynchronizedMedia';
 
-export function SharedMediaRenderer({ media, volume, children }) {
+export function SharedMediaRenderer({ media, volume, muted = false, children }) {
   if (!media) return children;
 
   if (isAuthorMedia(media)) {
@@ -37,7 +37,7 @@ export function SharedMediaRenderer({ media, volume, children }) {
             {playbackStateLabel(media.playback_state)}
           </div>
         </div>
-        <SynchronizedMedia media={media} volume={volume} />
+        {!muted && <SynchronizedMedia media={media} volume={volume} />}
       </div>
     );
   }
@@ -45,7 +45,7 @@ export function SharedMediaRenderer({ media, volume, children }) {
   if (media.type === 'video') {
     return (
       <div className="w-full bg-slate-800/40 border border-slate-700 rounded-xl p-4 flex flex-col items-center gap-3">
-        <SynchronizedMedia media={media} volume={volume} />
+        <SynchronizedMedia media={media} volume={volume} muted={muted} />
         <div className="text-xs text-slate-500">
           {playbackStateLabel(media.playback_state)}
         </div>

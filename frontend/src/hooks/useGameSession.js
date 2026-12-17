@@ -22,7 +22,7 @@ import {
 
 export function useGameSession(entrypoint) {
   const [gameState, setGameState] = useState(null);
-  const [gameSettings, setGameSettings] = useState({ volume: 1.0, sound_control: null });
+  const [gameSettings, setGameSettings] = useState({ volume: 1.0, media_volume: 1.0, sound_control: null });
   const [players, setPlayers] = useState([]);
   const [myRole, setMyRole] = useState('player');
   const [myName, setMyName] = useState('');
@@ -336,6 +336,9 @@ export function useGameSession(entrypoint) {
     socket.on('personal_questions_update', onPersonalQuestionsUpdate);
     socket.on('admin_game_mode_update', onAdminGameModeUpdate);
     socket.on('admin_award_update', onAdminAwardUpdate);
+
+    // The singleton can connect between the first render and listener setup.
+    setIsConnected(socket.connected);
 
     return () => {
       socket.off('connect', onConnect);
