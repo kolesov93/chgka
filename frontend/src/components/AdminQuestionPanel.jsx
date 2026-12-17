@@ -1,19 +1,57 @@
 import { inlineImagePreviews } from '../inlineMedia';
-import { visibleLeadInHtml } from '../questionPresentation';
-import { questionKindLabel } from '../uiText';
+import { mediaTypeLabel, questionKindLabel } from '../uiText';
 
-function QuestionSection({ title, children, highlight = false, accentClass = '' }) {
+function QuestionSection({ section, reading, children }) {
+  const { id, title, readable, media } = section;
+  const current = reading.current === id;
+  const read = reading.read.includes(id);
+  const unread = reading.unread.includes(section);
+  const complete = (!readable || read) && (read || media.length > 0)
+    && media.every((item) => reading.shown.includes(item.media_ref));
   return (
-    <section className={`rounded-lg border border-slate-700 bg-slate-950/40 p-3 ${highlight ? `ring-2 ${accentClass} border-transparent bg-slate-900/60` : ''}`}>
-      <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-slate-400">{title}</h3>
-      {children}
+    <section
+      aria-current={current ? 'step' : undefined}
+      className={`rounded-lg border p-3 ${current
+        ? 'border-amber-300 bg-amber-950/60 ring-2 ring-amber-300'
+        : 'border-slate-700 bg-slate-950/40'}`}
+    >
+      <div className="mb-2 flex min-h-8 flex-wrap items-center gap-2">
+        <h3 className={`text-xs font-bold uppercase tracking-widest ${current ? 'text-amber-100' : 'text-slate-400'}`}>{title}</h3>
+        {current && <span className="rounded bg-amber-300 px-2 py-1 text-xs font-black text-slate-950">Сейчас</span>}
+        {((current && unread) || read) && (
+          <button
+            type="button"
+            onClick={() => reading.toggleRead(id)}
+            className={`ml-auto rounded px-3 py-1.5 text-sm font-bold ${read
+              ? 'text-emerald-300 hover:bg-slate-700'
+              : 'bg-amber-300 text-slate-950 hover:bg-amber-200'}`}
+            title={read ? 'Снять отметку о прочтении' : undefined}
+          >
+            {read ? '✓ Прочитано' : 'Прочитал →'}
+          </button>
+        )}
+      </div>
+      <div className={complete && !current ? 'opacity-75' : undefined}>{children}</div>
+      {media.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2 text-xs">
+          {media.map((item, index) => {
+            const done = reading.shown.includes(item.media_ref);
+            return (
+              <span key={item.media_ref} className={done ? 'text-emerald-300' : 'text-slate-400'}>
+                {done && '✓ '}{mediaTypeLabel(item.type)}{media.length > 1 && ' ' + (index + 1)}
+                {done && (item.type === 'image' ? ' показано' : ' запущено')}
+              </span>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }
 
 // The text and the sidebar consume one controller owned above their layout.
 // In particular, selecting an inline thumbnail never publishes that media.
-export function AdminQuestionPanel({ adminQuestion, phase, controller }) {
+export function AdminQuestionPanel({ adminQuestion, controller, reading }) {
   if (!adminQuestion) return null;
 
   const isBlitz = adminQuestion.kind === 'blitz' || adminQuestion.kind === 'superblitz';
@@ -35,9 +73,6 @@ export function AdminQuestionPanel({ adminQuestion, phase, controller }) {
       />
     );
   };
-  const roundLeadInHtml = visibleLeadInHtml(adminQuestion.round_lead_in_html, phase);
-  const leadInHtml = visibleLeadInHtml(adminQuestion.lead_in_html, phase);
-
   return (
     <section aria-label="Текст вопроса" className="w-full rounded-xl border border-slate-700 bg-slate-800/70 p-4">
       <div className="mb-2 text-xs font-bold uppercase tracking-widest text-slate-400">{header}</div>
@@ -47,13 +82,11 @@ export function AdminQuestionPanel({ adminQuestion, phase, controller }) {
       <h2 className="mb-2 text-lg font-bold text-white">{adminQuestion.title}</h2>
       {adminQuestion.author && <div className="mb-3 text-xs text-slate-500">Автор: {adminQuestion.author}</div>}
       <div className="flex flex-col gap-3">
-        {isBlitz && roundLeadInHtml && <QuestionSection title="Подводка к блицу" highlight accentClass="ring-cyan-500/50">{renderHtml(roundLeadInHtml, 'round_lead_in')}</QuestionSection>}
-        {isBlitz && adminQuestion.intro_html && <QuestionSection title="Вступление">{renderHtml(adminQuestion.intro_html, 'intro')}</QuestionSection>}
-        {leadInHtml && <QuestionSection title="Подводка" highlight accentClass="ring-cyan-500/50">{renderHtml(leadInHtml, 'lead_in')}</QuestionSection>}
-        <QuestionSection title="Вопрос" highlight={phase === 'QUESTION_READING' || phase === 'DISCUSSION'} accentClass="ring-yellow-500/60">{renderHtml(adminQuestion.question_html, 'question')}</QuestionSection>
-        <QuestionSection title="Ответ" highlight={phase === 'TEAM_ANSWER' || phase === 'POST_ROUND'} accentClass="ring-green-500/60">{renderHtml(adminQuestion.answer_html, 'answer')}</QuestionSection>
-        {adminQuestion.comment_html && <QuestionSection title="Комментарий">{renderHtml(adminQuestion.comment_html, 'comment')}</QuestionSection>}
-        {adminQuestion.sources_html && <QuestionSection title="Источники">{renderHtml(adminQuestion.sources_html, 'sources')}</QuestionSection>}
+        {reading.sections.map((section) => (
+          <QuestionSection key={section.id} section={section} reading={reading}>
+            {renderHtml(section.html, section.id)}
+          </QuestionSection>
+        ))}
       </div>
     </section>
   );

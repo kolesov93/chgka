@@ -324,3 +324,103 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1440, height: 900
     if (viewport.width === 1440) await screenshot(page, 'host-real-app-narrow-960');
   });
 }
+
+// Simulate the independent public and private snapshots, including duplicate
+// admin_question packets and recovery that reopens the same sector.
+async function updateHostQuestion(page, { state, round, question } = {}) {
+  await page.evaluate(({ state, round, question }) => {
+    const session = window.hostLayoutSession;
+    window.hostLayoutSession = {
+      ...session,
+      gameState: {
+        ...session.gameState, ...state,
+        round: { ...session.gameState.round, ...round },
+      },
+      adminQuestion: { ...session.adminQuestion, ...question },
+    };
+    window.dispatchEvent(new Event('host-layout-session'));
+  }, { state, round, question });
+}
+
+test('superblitz reading waits for the selected player, keeps the text still and never repeats the introduction', async (t) => {
+  const page = await openHarness(t, { width: 1366, height: 768 });
+  await page.evaluate(() => window.componentTest.renderApp({ questionParagraphs: 1 }));
+  const common = { kind: 'superblitz', part_index: 0 };
+  await updateHostQuestion(page, {
+    round: common,
+    question: {
+      ...common, round_lead_in_html: '<p>Общий текст</p>', intro_html: '<p>Начало</p>',
+      lead_in_html: '<p>Текст части</p>', comment_html: '<p>Разбор</p>',
+    },
+  });
+  const current = page.locator('[aria-current="step"]');
+  const advance = page.getByRole('button', { name: 'Прочитал →', exact: true });
+  const text = page.getByTestId('actual-question-paragraph');
+  assert.match(await current.textContent(), /Участник суперблица/);
+  await current.getByRole('button', { name: 'Анна', exact: true }).click();
+  assert.equal(await advance.count(), 0, 'a socket request alone is not a selection');
+  await updateHostQuestion(page, { round: { respondent: { participant_id: 'anna', name: 'Анна' } } });
+  const y = await text.evaluate((node) => node.offsetTop);
+  for (const title of ['Подводка к суперблицу', 'Вступление', 'Подводка', 'Вопрос']) {
+    assert.equal(await current.locator('h3').textContent(), title);
+    await advance.click();
+    await updateHostQuestion(page);
+    assert.equal(await text.evaluate((node) => node.offsetTop), y);
+  }
+  assert.equal(await page.getByText('✓ Прочитано', { exact: true }).count(), 4);
+  await updateHostQuestion(page, { state: { phase: 'TEAM_ANSWER' } });
+  assert.equal(await current.locator('h3').textContent(), 'Ответ');
+  assert.equal(await advance.count(), 0, 'team answer is not yet a review');
+  await updateHostQuestion(page, { state: { phase: 'POST_ROUND' } });
+  assert.equal(await current.locator('h3').textContent(), 'Ответ');
+  await advance.click();
+  assert.equal(await current.locator('h3').textContent(), 'Комментарий');
+  for (const part_index of [1, 2]) {
+    await updateHostQuestion(page, { state: { phase: 'QUESTION_READING' }, round: { part_index } });
+    assert.equal(await advance.count(), 0, 'old private content is hidden until it matches the new part');
+    await updateHostQuestion(page, { question: { part_index } });
+    assert.equal(await current.locator('h3').textContent(), 'Подводка');
+    assert.equal(await page.getByText('Общий текст').count(), 0);
+    assert.equal(await page.getByText('Начало', { exact: true }).count(), 0);
+    await advance.click();
+  }
+  await assertNoHorizontalOverflow(page);
+});
+
+test('unread lead-ins are advisory and reopening the same question resets local progress', async (t) => {
+  const page = await openHarness(t, { width: 1366, height: 768 });
+  await page.evaluate(() => window.componentTest.renderApp({ questionParagraphs: 1 }));
+  await updateHostQuestion(page, { question: { lead_in_html: '<p>Перед вопросом</p>' } });
+  const controls = page.getByTestId('host-phase-controls');
+  assert.match(await controls.getByRole('status').textContent(), /Подводка, Вопрос/);
+  await controls.getByRole('button', { name: 'Всё равно начать' }).click();
+  assert.equal(await page.evaluate(() => window.hostLayoutEvents.at(-1).event), 'admin_start_discussion');
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  await page.getByRole('button', { name: 'Прочитал →' }).click();
+  const current = page.locator('[aria-current="step"] h3');
+  assert.equal(await current.textContent(), 'Вопрос');
+  await updateHostQuestion(page, { state: { timer: { generation: 2 } } });
+  assert.equal(await current.textContent(), 'Подводка');
+});
+
+test('host selects spin duration in lobby or before a round independently of journal mode', async (t) => {
+  const page = await openHarness(t, { width: 1366, height: 768 });
+  const show = (phase, spinMode, spinning = false) => page.evaluate(
+    (options) => window.componentTest.renderApp(options), { phase, spinMode, spinning },
+  );
+  const control = page.getByRole('combobox', { name: /Время вращения/ });
+  await show('LOGIN', 'tv');
+  assert.equal(await control.inputValue({ timeout: 5000 }), 'tv');
+  await control.selectOption('short');
+  await show('PRE_ROUND', 'short');
+  assert.equal(await control.inputValue({ timeout: 5000 }), 'short');
+  await control.selectOption('tv');
+  assert.deepEqual(await page.evaluate(() => window.hostLayoutEvents.filter(({event}) => event === 'admin_set_spin_mode')), [
+    { event: 'admin_set_spin_mode', payload: { mode: 'short' } },
+    { event: 'admin_set_spin_mode', payload: { mode: 'tv' } },
+  ]);
+  await show('PRE_ROUND', 'tv', true);
+  assert.equal(await control.isDisabled(), true);
+  await show('QUESTION_READING', 'tv');
+  assert.equal(await control.count(), 0);
+});

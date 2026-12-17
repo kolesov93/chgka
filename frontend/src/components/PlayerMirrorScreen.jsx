@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { isPlayerMirrorMessage, PLAYER_MIRROR_READY, PLAYER_MIRROR_STATE } from '../playerMirror';
-import { PlayerView } from './PlayerView';
+import { PlayerView, playerStageWidth } from './PlayerView';
 
 export default function PlayerMirrorScreen() {
   const [hasOpener, setHasOpener] = useState(() => Boolean(window.opener && !window.opener.closed));
@@ -36,7 +36,7 @@ export default function PlayerMirrorScreen() {
   const waiting = state?.phase === 'LOGIN';
   return (
     <div className={`relative min-h-screen bg-slate-900 p-4 text-white ${waiting ? 'flex items-center' : ''}`}>
-      <div className="mx-auto flex w-full max-w-[1200px] flex-col items-center">
+      <div className={`mx-auto flex w-full flex-col items-center ${playerStageWidth(state)}`}>
         <header className={`flex flex-wrap items-center justify-between gap-2 ${waiting ? 'absolute inset-x-4 top-4' : 'mb-4 w-full'}`}>
           <h1 className="text-xl font-bold text-slate-400">Что? Где? Когда?</h1>
           <span className="text-xs font-semibold text-slate-400">Вид игрока · без звука</span>

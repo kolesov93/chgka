@@ -1,8 +1,14 @@
 # CHGKA: current state
 
-Updated 2026-12-17. See `docs/tasks/` for decisions and verification history.
+Updated 2026-12-18. See `docs/tasks/` for decisions and verification history.
 
 ## Current work
+
+- Task [0055](tasks/0055-rehearsal-improvements.md) adds host reading
+  reminders, synchronized cues, a larger zoomable player image and an
+  independent short/TV spin setting. The production default is now 34–42 s.
+  Reading marks are local to the current host page. Review the manual
+  checklist on a closed game before a release. No public deployment.
 
 - On 2026-12-17, `main` incorporated tasks 0052 and 0053 together in `32fa593`
   and the demo-only deployment policy, documentation and tests from `befc9f5`.

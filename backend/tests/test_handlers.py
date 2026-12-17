@@ -98,6 +98,7 @@ def _isolated_global_settings(monkeypatch):
         main,
         "global_settings",
         {
+            "spin_mode": main.DEFAULT_SPIN_MODE,
             "volume": 1.0,
             "media_volume": 1.0,
             "sound_control": create_sound_control_state(),
@@ -175,6 +176,37 @@ def test_public_status_message_is_russian():
     assert asyncio.run(main.root()) == {
         "message": "Сервер игры «Что? Где? Когда?» работает",
     }
+
+
+@pytest.mark.parametrize(("sector", "kind"), [(4, "blitz"), (7, "superblitz")])
+def test_blitz_duplicate_buttons_broadcast_one_applause_then_one_gong(monkeypatch, sector, kind):
+    fake_sio = FakeSio()
+    state = create_initial_app_state(phase=PHASE_TEAM_ANSWER)
+    state["game"]["round"] = {
+        "kind": kind, "sector": sector, "part_index": 1, "respondent": _respondent(),
+    }
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "loaded_pack", parse_question_pack(SAMPLE_PACK))
+    monkeypatch.setattr(main, "players_list", [])
+    monkeypatch.setattr(main, "media_tokens", {})
+
+    async def run():
+        await asyncio.gather(
+            main.admin_score("admin", {"winner": "znatoki"}),
+            main.admin_score("admin", {"winner": "znatoki"}),
+        )
+        await asyncio.gather(main.admin_end_round("admin"), main.admin_end_round("admin"))
+
+    asyncio.run(run())
+    sounds = [(data["sound"], kwargs) for event, data, kwargs in fake_sio.events if event == "play_sound"]
+    assert len(sounds) == 2
+    assert sounds[0][0] in {"applause1", "applause2", "applause4"}
+    assert sounds[1][0] in {"gong1", "gong2", "gong3"}
+    assert sounds[0][1] == sounds[1][1] == {}
+    assert state["game"]["round"]["part_index"] == 2
+    assert state["game"]["score"] == {"znatoki": 0, "tv": 0}
 
 
 def test_discussion_and_answer_handlers_broadcast_distinct_cues_once(monkeypatch):
@@ -1095,6 +1127,65 @@ def test_end_round_at_six_broadcasts_final_state_and_sound(monkeypatch):
     assert persisted["score"] == {"znatoki": 6, "tv": 4}
 
 
+@pytest.mark.parametrize("mode, limits", [("short", (5.0, 10.0)), ("tv", (34.0, 42.0))])
+@pytest.mark.parametrize("forced", [False, True])
+def test_spin_mode_sync_and_duration(monkeypatch, mode, limits, forced):
+    monkeypatch.setattr(main, "loaded_pack", parse_question_pack(SAMPLE_PACK))
+    sio = FakeSio(yield_on_emit=False)
+    state = create_initial_app_state(phase=PHASE_LOGIN, question_types=["normal"] * 13)
+    monkeypatch.setattr(main, "sio", sio)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    original_mode = main.game_journal.current_mode()
+    result = asyncio.run(main.admin_set_spin_mode("admin", {"mode": mode}))
+    assert result == {"ok": True, "mode": mode}
+    asyncio.run(main.connect("reconnected", {}))
+    settings = [(p["spin_mode"], k.get("to")) for e, p, k in sio.events if e == "settings_update"]
+    assert settings == [(mode, None), (mode, "reconnected")]
+    assert main.game_journal.current_mode() == original_mode
+    state["game"]["phase"] = PHASE_PRE_ROUND
+    calls = []
+
+    def midpoint(low, high):
+        calls.append((low, high))
+        return (low + high) / 2
+
+    # A slow prefetch overruns the short spin but leaves part of the TV spin.
+    clock = 100.0
+    prefetch_seconds = 9.0
+
+    async def slow_prefetch(_sector, _spin_id):
+        nonlocal clock
+        clock += prefetch_seconds
+
+    async def during_spin(remaining):
+        duration = state["wheel"]["spin_duration"]
+        assert duration == sum(limits) / 2
+        assert remaining == max(0.0, duration - prefetch_seconds)
+        reply = await main.admin_set_spin_mode("admin", {"mode": "short" if mode == "tv" else "tv"})
+        assert reply["error"] == "invalid_phase"
+        assert main.global_settings["spin_mode"] == mode
+
+    monkeypatch.setattr(main.random, "uniform", midpoint)
+    monkeypatch.setattr(main.time, "monotonic", lambda: clock)
+    monkeypatch.setattr(main, "_emit_round_prefetch", slow_prefetch)
+    monkeypatch.setattr(main.asyncio, "sleep", during_spin)
+    asyncio.run(main.admin_spin("admin", {"force_sector": 7} if forced else None))
+    assert calls[-1] == limits
+    assert state["game"]["phase"] == PHASE_QUESTION_READING
+
+
+def test_spin_mode_rejects_bad_requests(monkeypatch):
+    sio = FakeSio(yield_on_emit=False)
+    monkeypatch.setattr(main, "sio", sio)
+    monkeypatch.setattr(main, "require_admin", _deny_admin)
+    assert asyncio.run(main.admin_set_spin_mode("player", {"mode": "tv"}))["error"] == "not_admin"
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    for malformed in (None, {}, "tv", {"mode": []}, {"mode": "regular"}):
+        assert asyncio.run(main.admin_set_spin_mode("admin", malformed))["error"] == "invalid_spin_mode"
+    assert not sio.events
+
+
 def test_reset_during_spin_keeps_reset_state(monkeypatch):
     fake_sio = FakeSio(yield_on_emit=False)
     state = create_initial_app_state(
@@ -2002,6 +2093,7 @@ def test_author_is_pre_resolved_shared_reconnect_safe_and_reusable_after_hide(mo
         assert public_shared["author_city"] == "Казань"
         assert "media_ref" not in public_shared
         assert "name" not in public_shared
+        assert not any(event == "play_sound" for event, _, _ in fake_sio.events)
 
         assert await main.admin_hide_media("admin") == {"ok": True}
         assert state["presentation"]["shared_media"] is None
@@ -2037,6 +2129,92 @@ def test_author_is_pre_resolved_shared_reconnect_safe_and_reusable_after_hide(mo
         ) == {"ok": False, "error": "not_admin"}
 
     asyncio.run(run_flow())
+
+
+def test_sector13_music_follows_first_public_card_only_even_on_double_click(monkeypatch):
+    fake_sio = FakeSio()
+    pack = parse_question_pack(SAMPLE_PACK)
+    state = create_initial_app_state(
+        phase=PHASE_PRE_ROUND,
+        question_types=[question.type.value for question in pack.questions],
+    )
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "loaded_pack", pack)
+    monkeypatch.setattr(main, "media_tokens", {})
+    monkeypatch.setattr(main, "players_list", [_authorized_admin(monkeypatch, fake_sio)])
+
+    def sounds():
+        return [(data, kwargs) for event, data, kwargs in fake_sio.events if event == "play_sound"]
+
+    async def run():
+        started = main.transition_start_spin(
+            state, raw_angle=0.0, raw_sector=13, duration=5.0, now_ms=1_000,
+        )
+        await main._apply_transition_effects(started)
+        await main._apply_transition_effects(
+            main.transition_complete_spin(state, spin_id=started.spin_id)
+        )
+        card = next(
+            data["author_media"] for event, data, _ in fake_sio.events if event == "admin_question"
+        )
+        assert card["author_asset"] == "sector13"
+        assert not sounds()
+        assert not (await main.admin_share_media("admin", {"media_id": "expired"}))["ok"]
+        assert not sounds()
+        control = main.global_settings["sound_control"]
+        begin_fade(control, now_ms=1_000)
+        share = {"media_id": card["media_id"]}
+        await asyncio.gather(
+            main.admin_share_media("admin", share),
+            main.admin_share_media("admin", share),
+        )
+        assert control["mode"] == "normal"
+        assert sounds() == [({"sound": "sector13"}, {})]
+        first_card = next(
+            i for i, (event, data, _) in enumerate(fake_sio.events)
+            if event == "state_update" and data["shared_media"]
+        )
+        assert first_card < next(
+            i for i, (event, _, _) in enumerate(fake_sio.events) if event == "play_sound"
+        )
+        await main.emit_state_update(to="reconnected-player")
+        await main._emit_current_question_to_admins()
+        await main.admin_hide_media("admin")
+        await main.admin_share_media("admin", share)
+        assert len(sounds()) == 1
+
+        # A fresh round opened via recovery can reuse the previous spin ID.
+        await main._apply_transition_effects(main.live_ops_open_round(state, sector=13))
+        new_card = main._store_current_author_media_token()
+        assert len(sounds()) == 1
+        await main.admin_share_media("admin", {"media_id": new_card["media_id"]})
+        assert sounds() == [({"sound": "sector13"}, {})] * 2
+
+    asyncio.run(run())
+
+
+def test_concurrent_stop_suppresses_late_sector13_music(monkeypatch):
+    fake_sio = FakeSio()
+    state = create_initial_app_state(phase=PHASE_QUESTION_READING)
+    state["game"]["round"] = {"kind": "normal", "sector": 13}
+    monkeypatch.setattr(main, "sio", fake_sio)
+    monkeypatch.setattr(main, "require_admin", _allow_admin)
+    monkeypatch.setattr(main, "app_state", state)
+    monkeypatch.setattr(main, "loaded_pack", parse_question_pack(SAMPLE_PACK))
+    monkeypatch.setattr(main, "media_tokens", {})
+
+    async def run():
+        card = main._store_current_author_media_token()
+        await asyncio.gather(
+            main.admin_share_media("admin", {"media_id": card["media_id"]}),
+            main.admin_stop_sounds("admin"),
+        )
+
+    asyncio.run(run())
+    assert main.global_settings["sound_control"]["mode"] == "stopped"
+    assert not any(event == "play_sound" for event, _, _ in fake_sio.events)
 
 
 def test_author_token_from_previous_blitz_part_cannot_be_shared(monkeypatch):

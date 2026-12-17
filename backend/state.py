@@ -358,6 +358,10 @@ class PresentationState(TypedDict):
     blackbox: Optional[BlackboxState]
     blackbox_generation: int
 
+    # One-shot cue history is private and is never replayed on reconnect.
+    last_blitz_applause: Optional[str]
+    sector13_cue_played: bool
+
 
 class PackUiState(TypedDict):
     """Pack metadata needed by shared UI surfaces."""
@@ -465,6 +469,8 @@ def create_initial_app_state(
             "shared_media": None,
             "blackbox": None,
             "blackbox_generation": 0,
+            "last_blitz_applause": None,
+            "sector13_cue_played": False,
         },
         "pack": {
             "question_types": list(question_types) if question_types is not None else None,

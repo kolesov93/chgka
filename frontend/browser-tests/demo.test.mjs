@@ -138,7 +138,7 @@ for (const base of ['/', '/chgka/']) {
       const { duration, easing, iterations } = image.parentElement.getAnimations()[0].effect.getTiming();
       return { duration, easing, iterations };
     });
-    assert.deepEqual(timing, { duration: 15000, easing: 'cubic-bezier(0, 0, 0.2, 1)', iterations: 1 });
+    assert.deepEqual(timing, { duration: 38000, easing: 'cubic-bezier(0, 0, 0.2, 1)', iterations: 1 });
     await page.getByRole('button', { name: 'Остановить', exact: true }).click();
     if (process.env.CHGKA_SCREENSHOT_DIR && base === '/chgka/') {
       await page.screenshot({ path: join(process.env.CHGKA_SCREENSHOT_DIR, 'demo-desktop.png') });

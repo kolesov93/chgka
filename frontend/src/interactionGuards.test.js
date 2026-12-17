@@ -20,6 +20,11 @@ test('answer media needs an application confirmation only before the answer phas
   assert.equal(requiresAnswerMediaConfirmation(answerMedia, 'QUESTION_READING'), true);
   assert.equal(requiresAnswerMediaConfirmation(answerMedia, 'DISCUSSION'), true);
   assert.equal(requiresAnswerMediaConfirmation(answerMedia, 'TEAM_ANSWER'), false);
+  for (const section of ['comment', 'sources']) {
+    assert.equal(requiresAnswerMediaConfirmation({ section }, 'QUESTION_READING'), true);
+    assert.equal(requiresAnswerMediaConfirmation({ section }, 'DISCUSSION'), true);
+    assert.equal(requiresAnswerMediaConfirmation({ section }, 'POST_ROUND'), false);
+  }
   assert.equal(requiresAnswerMediaConfirmation({ section: 'question' }, 'QUESTION_READING'), false);
   assert.equal(requiresAnswerMediaConfirmation(null, 'QUESTION_READING'), false);
 });

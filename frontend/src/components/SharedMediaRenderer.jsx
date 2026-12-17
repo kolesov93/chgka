@@ -1,9 +1,10 @@
 import { authorPhotoAssetUrl, mediaUrl } from '../mediaUrls';
 import { authorMediaCaption, authorMediaSource, isAuthorMedia } from '../authorMedia';
 import { playbackStateLabel } from '../uiText';
+import { PlayerImage } from './PlayerImage';
 import { SynchronizedMedia } from './SynchronizedMedia';
 
-export function SharedMediaRenderer({ media, volume, muted = false, children }) {
+export function SharedMediaRenderer({ media, volume, muted = false, player = false, children }) {
   if (!media) return children;
 
   if (isAuthorMedia(media)) {
@@ -28,6 +29,15 @@ export function SharedMediaRenderer({ media, volume, muted = false, children }) 
   }
 
   if (media.type === 'audio') {
+    if (player) {
+      return (
+        <>
+          {children}
+          {!muted && <SynchronizedMedia media={media} volume={volume} />}
+        </>
+      );
+    }
+
     return (
       <div className="w-full bg-slate-800/40 border border-slate-700 rounded-xl p-6 flex flex-col items-center gap-4">
         <div className="text-5xl">🔊</div>
@@ -54,6 +64,7 @@ export function SharedMediaRenderer({ media, volume, muted = false, children }) 
   }
 
   if (media.type !== 'image') return children;
+  if (player) return <PlayerImage key={media.media_id} src={mediaUrl(media.media_id)} />;
 
   return (
     <div className="w-full bg-slate-800/40 border border-slate-700 rounded-xl p-4 flex justify-center">

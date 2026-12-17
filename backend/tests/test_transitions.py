@@ -13,6 +13,7 @@ from state import (
 )
 from transitions import (
     TransitionError,
+    claim_sector13_cue,
     transition_advance_intro,
     transition_complete_spin,
     transition_end_meeting,
@@ -66,6 +67,20 @@ def _shared_author():
         "author_asset": "photo",
         "has_photo": True,
     }
+
+
+def test_sector13_cue_requires_the_special_card_and_resets_on_a_fresh_spin():
+    state = create_initial_app_state(phase=PHASE_PRE_ROUND)
+    state["presentation"]["sector13_cue_played"] = True
+    spin = transition_start_spin(
+        state, raw_angle=0.0, raw_sector=13, duration=5.0, now_ms=1_000,
+    )
+    assert transition_complete_spin(state, spin_id=spin.spin_id).sounds == ()
+    state["presentation"]["shared_media"] = _shared_image()
+    assert not claim_sector13_cue(state)
+    state["presentation"]["shared_media"] = {**_shared_author(), "author_asset": "sector13"}
+    assert claim_sector13_cue(state)
+    assert not claim_sector13_cue(state)
 
 
 def test_start_game_enters_silent_intro_and_music_starts_once_on_command():
@@ -651,10 +666,11 @@ def test_ambiguous_recovery_score_must_be_fixed_before_finalization():
     assert state["game"]["round"] == {"kind": "normal", "sector": 6}
 
 
-def test_blitz_correct_intermediate_answer_advances_after_post_round():
+@pytest.mark.parametrize("kind", ["blitz", "superblitz"])
+def test_blitz_correct_intermediate_answer_advances_after_post_round(kind):
     state = create_initial_app_state(phase=PHASE_TEAM_ANSWER)
     state["game"]["round"] = {
-        "kind": "blitz",
+        "kind": kind,
         "sector": 4,
         "part_index": 0,
         "respondent": _respondent(),
@@ -670,15 +686,48 @@ def test_blitz_correct_intermediate_answer_advances_after_post_round():
     assert state["game"]["score"] == {"znatoki": 0, "tv": 0}
     assert state["game"]["phase"] == PHASE_POST_ROUND
     assert state["game"]["round"]["advance_next_part"] is True
-    assert score_effects.sounds == ()
+    assert len(score_effects.sounds) == 1
+    assert score_effects.sounds[0] in {"applause1", "applause2", "applause4"}
 
     end_effects = transition_end_round(state, gong_sound="gong1")
 
     assert state["game"]["phase"] == PHASE_QUESTION_READING
-    assert state["game"]["round"] == {"kind": "blitz", "sector": 4, "part_index": 1}
-    assert end_effects.sounds == ()
+    expected = {"kind": kind, "sector": 4, "part_index": 1}
+    if kind == "superblitz":
+        expected["respondent"] = _respondent()
+    assert state["game"]["round"] == expected
+    assert end_effects.sounds == ("gong1",)
     assert end_effects.clear_media_tokens is True
     assert end_effects.refresh_admin_question is True
+
+
+def test_blitz_applause_excludes_the_previous_sample_across_parts_and_rounds(monkeypatch):
+    state = create_initial_app_state()
+    choices = []
+
+    def choose(names):
+        choices.append(set(names))
+        return names[0]
+
+    monkeypatch.setattr("transitions.random.choice", choose)
+    previous = None
+    for kind in ("blitz", "superblitz"):
+        for part in (0, 1):
+            state["game"]["phase"] = PHASE_TEAM_ANSWER
+            state["game"]["round"] = {
+                "kind": kind, "sector": 4, "part_index": part, "respondent": _respondent(),
+            }
+            effects = transition_score(
+                state, winner="znatoki", correct_sound="yes2", incorrect_sound="no1",
+            )
+            assert choices[-1] == {"applause1", "applause2", "applause4"} - {previous}
+            assert len(effects.sounds) == 1
+            previous = effects.sounds[0]
+            assert previous in choices[-1]
+            assert transition_end_round(state, gong_sound="gong3").sounds == ("gong3",)
+    assert len(choices) == 4
+    transition_reset(state)
+    assert state["presentation"]["last_blitz_applause"] is None
 
 
 def test_blitz_wrong_answer_awards_tv_and_ends_round():
@@ -702,10 +751,11 @@ def test_blitz_wrong_answer_awards_tv_and_ends_round():
     assert effects.sounds == ("no2",)
 
 
-def test_last_blitz_answer_awards_znatoki():
+@pytest.mark.parametrize("kind", ["blitz", "superblitz"])
+def test_last_blitz_answer_awards_znatoki(kind):
     state = create_initial_app_state(phase=PHASE_TEAM_ANSWER)
     state["game"]["round"] = {
-        "kind": "blitz",
+        "kind": kind,
         "sector": 4,
         "part_index": 2,
         "respondent": _respondent(),

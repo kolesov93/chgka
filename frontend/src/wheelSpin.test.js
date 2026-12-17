@@ -36,6 +36,34 @@ test('reconnected wheel seeks animation to the server-authoritative elapsed time
 });
 
 
+test('short and TV spins scale whole turns while landing at the same raw angle', () => {
+  for (const [seconds, turns] of [
+    [5, 5], [7.5, 5], [10, 5],
+    [34, 17], [35.5, 18], [38, 19], [40, 20], [42, 21],
+  ]) {
+    const spin = activeSpin({ spin_duration: seconds, spin_start_angle: 350, target_angle: 100 });
+    const timeline = wheelSpinTimeline(spin, 100_000);
+    assert.equal(timeline.finalAngle - timeline.startAngle, turns * 360 + 20);
+    assert.equal(timeline.finalAngle % 360, wheelRestAngle(spin));
+  }
+});
+
+
+test('a late TV reconnect seeks the same rotation, music offset and fade as continuous play', () => {
+  const spin = activeSpin({ spin_duration: 38, spin_server_now_ms: 10_000 });
+  const continuous = wheelSpinTimeline(spin, 128_500);
+  const resumed = wheelSpinTimeline({
+    ...spin, spin_server_now_ms: 38_000, spin_received_at_ms: 200_000,
+  }, 200_500);
+
+  assert.deepEqual(resumed, continuous);
+  assert.equal(resumed.finalAngle, 19 * 360 + 120);
+  assert.equal(resumed.remainingMs, 9_500);
+  assert.equal(resumed.fadeLevel, 0.5);
+  assert.equal(wheelAudioOffsetSeconds(resumed, 43.34), 28.5);
+});
+
+
 test('reconnected wheel resumes the second-half sound fade instead of restarting loudly', () => {
   const timeline = wheelSpinTimeline(activeSpin({ spin_server_now_ms: 17_500 }), 100_000);
 

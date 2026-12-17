@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { isAuthorMedia } from '../authorMedia';
 import { requiresAnswerMediaConfirmation } from '../interactionGuards';
 import { authorPhotoAssetUrl, mediaUrl } from '../mediaUrls';
-import { responseMessage } from '../uiText';
+import { mediaTypeLabel, responseMessage } from '../uiText';
 
 function previewFromResponse(response, fallbackSection) {
   return {
@@ -25,22 +25,25 @@ export function useAdminQuestionMedia({
   const [mediaPreview, setMediaPreview] = useState(null);
   const [pendingAnswerShareId, setPendingAnswerShareId] = useState(null);
   const [resolvedImages, setResolvedImages] = useState({});
-  const scopeRef = useRef(scope);
-  const questionSnapshotRef = useRef(adminQuestion);
+  const [questionSnapshot, setQuestionSnapshot] = useState(adminQuestion);
   const generationRef = useRef(0);
   const selectionRequestRef = useRef(0);
-  const verifiedMediaIdsRef = useRef(new Set());
+  // Public broadcasts expose only the opaque token. The matching descriptor
+  // stays private to this question, including when a preview changes.
+  const [verifiedMediaRefs, setVerifiedMediaRefs] = useState(() => new Map());
+  const rememberMedia = (id, ref) => {
+    setVerifiedMediaRefs((previous) => new Map(previous).set(id, ref));
+  };
   const previousSharedMediaRef = useRef(sharedMedia);
   const sharedMediaRef = useRef(sharedMedia);
   sharedMediaRef.current = sharedMedia;
   // Invalidate callbacks as soon as a new question is rendered, before its
   // resolution effect is installed.
-  if (scopeRef.current !== scope || questionSnapshotRef.current !== adminQuestion) {
-    scopeRef.current = scope;
-    questionSnapshotRef.current = adminQuestion;
+  if (stateScope !== scope || questionSnapshot !== adminQuestion) {
+    setQuestionSnapshot(adminQuestion);
     generationRef.current += 1;
     selectionRequestRef.current += 1;
-    verifiedMediaIdsRef.current = new Set();
+    setVerifiedMediaRefs(new Map());
   }
   if (stateScope !== scope) {
     // Reset this component's state during render so children cannot display a
@@ -70,15 +73,17 @@ export function useAdminQuestionMedia({
     const generation = ++generationRef.current;
     for (const descriptor of adminQuestion?.media || []) {
       // Recovery may revoke tokens while reopening the same sector/part.
-      // Refresh thumbnails and a selected private AV on every authoritative
-      // question snapshot, without remounting the separate broadcast player.
-      if (descriptor.type !== 'image' && descriptor.media_ref !== mediaPreview?.media_ref) continue;
+      // A reconnect sends public state first, then the private question. Match
+      // any active recording by token even when no private preview is open.
+      // Resolving descriptors neither fetches the recording nor plays it.
+      if (descriptor.type !== 'image' && descriptor.media_ref !== mediaPreview?.media_ref
+        && descriptor.type !== sharedMedia?.type) continue;
       socketClient.emit('admin_resolve_media', { media_ref: descriptor.media_ref }, (response) => {
         if (generationRef.current !== generation) return;
         const resolution = response?.ok
           ? { status: 'ready', preview: previewFromResponse(response, descriptor.section) }
           : { status: 'error' };
-        if (response?.ok) verifiedMediaIdsRef.current.add(response.media_id);
+        if (response?.ok) rememberMedia(response.media_id, descriptor.media_ref);
         if (descriptor.type === 'image') {
           setResolvedImages((current) => ({ ...current, [descriptor.media_ref]: resolution }));
         }
@@ -116,7 +121,7 @@ export function useAdminQuestionMedia({
       return;
     }
     const cached = resolvedImages[mediaRef];
-    if (descriptor.type === 'image' && cached?.status === 'ready' && verifiedMediaIdsRef.current.has(cached.preview.media_id)) {
+    if (descriptor.type === 'image' && cached?.status === 'ready' && verifiedMediaRefs.has(cached.preview.media_id)) {
       choosePreview(cached.preview);
       return;
     }
@@ -130,25 +135,39 @@ export function useAdminQuestionMedia({
         return;
       }
       const preview = previewFromResponse(response, descriptor.section || section);
-      verifiedMediaIdsRef.current.add(preview.media_id);
+      rememberMedia(preview.media_id, preview.media_ref);
       if (preview.type === 'image') setResolvedImages((current) => ({ ...current, [mediaRef]: { status: 'ready', preview } }));
       setPendingAnswerShareId(null);
       setMediaPreview(preview);
     });
   };
 
-  const sharePreview = () => {
-    if (!mediaPreview || blackbox || mediaPreview.media_id === sharedMedia?.media_id) return;
-    if (isAuthorMedia(mediaPreview) && phase !== 'QUESTION_READING') return;
-    if (!isAuthorMedia(mediaPreview) && !verifiedMediaIdsRef.current.has(mediaPreview.media_id)) return;
-    if (requiresAnswerMediaConfirmation(mediaPreview, phase)) {
-      setPendingAnswerShareId(mediaPreview.media_id);
+  const shareResolved = (preview) => {
+    if (!preview || blackbox || preview.media_id === sharedMedia?.media_id) return;
+    if (isAuthorMedia(preview) && phase !== 'QUESTION_READING') return;
+    if (!isAuthorMedia(preview) && !verifiedMediaRefs.has(preview.media_id)) return;
+    if (requiresAnswerMediaConfirmation(preview, phase)) {
+      setPendingAnswerShareId(preview.media_id);
       return;
     }
-    socketClient.emit('admin_share_media', { media_id: mediaPreview.media_id });
+    socketClient.emit('admin_share_media', { media_id: preview.media_id });
+  };
+  const broadcastRef = sharedMedia?.media_id ? verifiedMediaRefs.get(sharedMedia.media_id) : null;
+  const playMedia = () => socketClient.emit('admin_play_media');
+  const mediaAction = (item) => {
+    if (blackbox) return null;
+    const label = mediaTypeLabel(item.type);
+    if (broadcastRef === item.media_ref) {
+      return item.type === 'image' ? null : { label: 'Запустить ' + label, run: playMedia };
+    }
+    const preview = item.media_ref === mediaPreview?.media_ref ? mediaPreview : resolvedImages[item.media_ref]?.preview;
+    if (preview && verifiedMediaRefs.get(preview.media_id) === item.media_ref) {
+      return { label: 'Показать ' + label, run: () => shareResolved(preview) };
+    }
+    return { label: 'Открыть ' + label, run: () => selectMedia(item.media_ref, item.section) };
   };
   const confirmAnswerMediaShare = () => {
-    if (!blackbox && pendingAnswerShareId && pendingAnswerShareId === mediaPreview?.media_id && verifiedMediaIdsRef.current.has(pendingAnswerShareId)) {
+    if (!blackbox && pendingAnswerShareId && pendingAnswerShareId === mediaPreview?.media_id && verifiedMediaRefs.has(pendingAnswerShareId)) {
       socketClient.emit('admin_share_media', { media_id: pendingAnswerShareId });
     }
     setPendingAnswerShareId(null);
@@ -168,7 +187,7 @@ export function useAdminQuestionMedia({
       const currentId = sharedMediaRef.current?.media_id;
       if (currentId !== expectedId && currentId !== response.media_id) return;
       const preview = previewFromResponse(response, response.section);
-      verifiedMediaIdsRef.current.add(preview.media_id);
+      rememberMedia(preview.media_id, preview.media_ref);
       if (preview.type === 'image') setResolvedImages((current) => ({ ...current, [preview.media_ref]: { status: 'ready', preview } }));
       if (selectionRequestRef.current === request) choosePreview(preview);
     });
@@ -182,14 +201,14 @@ export function useAdminQuestionMedia({
   return {
     adminQuestion, phase, sharedMedia, blackbox, volume, scope,
     mediaPreview: isAuthorMedia(mediaPreview) && phase !== 'QUESTION_READING' ? null : mediaPreview,
-    previewResolving: Boolean(mediaPreview && !isAuthorMedia(mediaPreview) && !verifiedMediaIdsRef.current.has(mediaPreview.media_id)),
+    previewResolving: Boolean(mediaPreview && !isAuthorMedia(mediaPreview) && !verifiedMediaRefs.has(mediaPreview.media_id)),
     authorPreview, resolvedImages, pendingAnswerShareId,
-    selectMedia, choosePreview, sharePreview, confirmAnswerMediaShare, shareNextMedia,
+    selectMedia, choosePreview, sharePreview: () => shareResolved(mediaPreview), confirmAnswerMediaShare, shareNextMedia,
+    broadcastRef, mediaAction, playMedia,
     cancelAnswerMediaShare: () => setPendingAnswerShareId(null),
     startBlackbox,
     stopBlackbox: () => socketClient.emit('admin_stop_blackbox', { playback_generation: blackbox?.playback_generation }),
     reportMediaEnded: (payload) => socketClient.emit('admin_media_ended', payload),
-    playMedia: () => socketClient.emit('admin_play_media'),
     pauseMedia: () => socketClient.emit('admin_pause_media'),
     stopMedia: () => socketClient.emit('admin_stop_media'),
     hideMedia: () => socketClient.emit('admin_hide_media'),

@@ -5,6 +5,7 @@ All state mutation happens before the handler performs network awaits, keeping
 phase checks and mutations atomic within the asyncio event loop.
 """
 
+import random
 from dataclasses import dataclass
 from typing import Iterable, Mapping, Optional
 
@@ -30,6 +31,7 @@ from ui_text import phase_label
 
 SECTORS_COUNT = 13
 BLITZ_PARTS = 3
+BLITZ_APPLAUSE = ("applause1", "applause2", "applause4")
 WINNING_SCORE = 6
 INTRO_LAST_SLIDE = 13
 INTRO_DURATION_MS = 87_961
@@ -315,6 +317,23 @@ def clear_author_presentation(state: AppState) -> bool:
     return True
 
 
+def claim_sector13_cue(state: AppState) -> bool:
+    """Reserve the cue on the first public showing of the sector card this round."""
+    presentation = state["presentation"]
+    media = presentation["shared_media"]
+    if (
+        presentation["sector13_cue_played"]
+        or state["game"]["phase"] != PHASE_QUESTION_READING
+        or (state["game"]["round"] or {}).get("sector") != SECTORS_COUNT
+        or not media
+        or media.get("presentation_kind") != "author"
+        or media.get("author_asset") != "sector13"
+    ):
+        return False
+    presentation["sector13_cue_played"] = True
+    return True
+
+
 def transition_start_blackbox(
     state: AppState,
     *,
@@ -586,7 +605,7 @@ def transition_complete_spin(state: AppState, *, spin_id: int) -> TransitionEffe
 
     _clear_timer(state)
     state["game"]["phase"] = PHASE_QUESTION_READING
-    sounds = ("sector13",) if playing_sector == SECTORS_COUNT else ()
+    state["presentation"]["sector13_cue_played"] = False
     return TransitionEffects(
         events=(
             game_event(
@@ -597,7 +616,6 @@ def transition_complete_spin(state: AppState, *, spin_id: int) -> TransitionEffe
                 part_index=0 if question_type in ("blitz", "superblitz") else None,
             ),
         ),
-        sounds=sounds,
         refresh_admin_question=True,
         spin_id=spin_id,
         playing_sector=playing_sector,
@@ -1411,7 +1429,10 @@ def transition_score(
                     part_index=part_index,
                 ),
             )
-            sounds = ()
+            previous = state["presentation"]["last_blitz_applause"]
+            applause = random.choice([name for name in BLITZ_APPLAUSE if name != previous])
+            state["presentation"]["last_blitz_applause"] = applause
+            sounds = (applause,)
         else:
             state["game"]["score"]["znatoki"] += 1
             events = (
@@ -1646,6 +1667,7 @@ def transition_end_round(state: AppState, *, gong_sound: str) -> TransitionEffec
             )
         return TransitionEffects(
             events=tuple(events),
+            sounds=(gong_sound,),
             clear_media_tokens=True,
             refresh_admin_question=True,
         )

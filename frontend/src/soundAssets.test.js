@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { BUILTIN_SOUND_SOURCES } from './soundAssets.js';
 
 
-const EXPECTED_SOURCES = {
+const ORIGINAL_SOURCES = {
   volchok: '/sounds/volchok.ogg',
   gong1: '/sounds/gong1.ogg',
   gong2: '/sounds/gong2.ogg',
@@ -24,6 +24,13 @@ const EXPECTED_SOURCES = {
   final: '/sounds/final.ogg',
   blackbox: '/sounds/yashik.ogg',
   tea: '/sounds/tea.ogg',
+};
+
+const EXPECTED_SOURCES = {
+  ...ORIGINAL_SOURCES,
+  applause1: '/sounds/applause-01.ogg',
+  applause2: '/sounds/applause-02.ogg',
+  applause4: '/sounds/applause-04.ogg',
 };
 
 const PUBLIC_SOUND_DIRECTORY = fileURLToPath(new URL('../public/sounds/', import.meta.url));
@@ -61,7 +68,7 @@ test('the public build contains only selected encodings', () => {
 
 
 test('all pre-compression MP3 originals stay archived outside public assets', () => {
-  const expectedOriginals = Object.keys(EXPECTED_SOURCES)
+  const expectedOriginals = Object.keys(ORIGINAL_SOURCES)
     .map((name) => (name === 'intro' ? 'meeting' : name === 'blackbox' ? 'yashik' : name))
     .map((name) => `${name}.mp3`)
     .sort();

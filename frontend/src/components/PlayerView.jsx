@@ -1,3 +1,4 @@
+import { isAuthorMedia } from '../authorMedia';
 import { BlackboxScreen } from './BlackboxPresentation';
 import { FinalScreen } from './FinalScreen';
 import { GameTable } from './GameTable';
@@ -6,6 +7,14 @@ import { RespondentBanner } from './RespondentBanner';
 import { ScoreBoard } from './ScoreBoard';
 import { SharedMediaRenderer } from './SharedMediaRenderer';
 import { TeamResources } from './TeamResources';
+
+function showsIllustration(state) {
+  return !state?.blackbox && state?.shared_media?.type === 'image' && !isAuthorMedia(state.shared_media);
+}
+
+export function playerStageWidth(state) {
+  return showsIllustration(state) ? 'max-w-none' : 'max-w-[1200px]';
+}
 
 export function PlayerView({
   gameState,
@@ -49,18 +58,21 @@ export function PlayerView({
     );
   }
 
+  const columns = showsIllustration(gameState)
+    ? 'lg:grid-cols-[minmax(0,1fr)_clamp(14rem,17vw,18rem)]'
+    : 'lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]';
   return (
-    <div className="grid w-full items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
-      <div className="flex min-w-0 justify-center">
+    <div className={`grid w-full items-start gap-4 ${columns}`}>
+      <div className="flex min-w-0 flex-col items-center">
         {gameState?.blackbox ? (
           <BlackboxScreen />
         ) : (
-          <SharedMediaRenderer media={gameState?.shared_media} volume={mediaVolume} muted={muted}>
+          <SharedMediaRenderer player media={gameState?.shared_media} volume={mediaVolume} muted={muted}>
             <GameTable gameState={gameState} fitViewport />
           </SharedMediaRenderer>
         )}
       </div>
-      <aside className="flex w-full flex-col items-center lg:sticky lg:top-4">
+      <aside className="flex min-w-0 w-full flex-col items-center [overflow-wrap:anywhere] lg:sticky lg:top-4">
         <ScoreBoard score={gameState?.score} />
         <TeamResources team={gameState?.team} />
         <RespondentBanner

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SpinModeControl } from './SpinModeControl';
 import { CurrentGameModeControl } from './CurrentGameModeControl';
 import { ParticipantRoster } from './ParticipantRoster';
 import { AwardModeControl } from './AwardModeControl';
@@ -9,6 +10,7 @@ export function WaitingRoom({
   players = [],
   captain,
   currentGameMode,
+  spinMode,
   gameModeLoading,
   onGameModeChange,
   awardMode,
@@ -44,6 +46,10 @@ export function WaitingRoom({
             loading={gameModeLoading}
             onModeChange={onGameModeChange}
           />
+        </div>
+
+        <div className="mb-6">
+          <SpinModeControl socket={socket} mode={spinMode} />
         </div>
 
         <div className="mb-8">

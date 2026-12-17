@@ -181,6 +181,15 @@ test('host opens a separate live, silent player view without adding a player or 
   publish({ phase: 'DISCUSSION', round });
   await mirror.getByRole('img', { name: 'Игровой стол' }).waitFor();
   assert.equal(await mirror.locator('video').count(), 0, 'hiding the broadcast removes video in the mirror');
+  publish({
+    phase: 'POST_ROUND', round, score: { znatoki: 3, tv: 1 },
+    shared_media: { ...media, type: 'audio', media_id: 'answer-audio', name: 'Скрытое название записи' },
+  });
+  await mirror.getByRole('img', { name: 'Счёт 3:1' }).waitFor();
+  assert.equal(await mirror.getByRole('img', { name: 'Игровой стол' }).isVisible(), true);
+  assert.equal(await mirror.locator('audio').count(), 0);
+  assert.equal(await mirror.getByText('Скрытое название записи').count(), 0);
+  assert.equal(await mirror.evaluate(() => window.playerViewPlayAttempts.some(({ name }) => name === 'AUDIO')), false);
   publish({ phase: 'GAME_OVER', score: { znatoki: 6, tv: 1 } });
   await mirror.getByText('Игра окончена').waitFor();
   await mirror.reload();

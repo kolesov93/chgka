@@ -1,5 +1,5 @@
 const SECTORS_COUNT = 13;
-const FULL_TURNS = 5;
+const MIN_FULL_TURNS = 5;
 
 
 export function normalizeDegrees(angle) {
@@ -47,7 +47,10 @@ export function wheelSpinTimeline(gameState, localNowMs = Date.now()) {
   const targetAngle = normalizeDegrees(gameState.target_angle - 90);
   let delta = targetAngle - startAngle;
   if (delta <= 0) delta += 360;
-  const finalAngle = startAngle + delta + FULL_TURNS * 360;
+  // Keep short spins at five turns. Derive longer spins from the original
+  // duration so a reconnect uses exactly the same path and landing angle.
+  const fullTurns = Math.max(MIN_FULL_TURNS, Math.round(gameState.spin_duration / 2));
+  const finalAngle = startAngle + delta + fullTurns * 360;
 
   const fadeStartMs = durationMs / 2;
   const fadeLevel = elapsedMs <= fadeStartMs

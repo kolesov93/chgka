@@ -24,3 +24,20 @@ ffmpeg -nostdin -i assets/audio-originals/volchok.mp3 \
 The same profile applies to the other files in each group. Do not edit these
 archived originals when changing runtime delivery; create and review a new
 candidate instead.
+
+## Blitz applause
+
+The three short applause cues added in task 0055 use Freesound recordings
+released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The edits are also CC0. The numbers match the selected listening samples.
+
+| Runtime file | Original recording | Duration |
+| --- | --- | --- |
+| `applause-01.ogg` | [jayfrosting — Applause 1.wav](https://freesound.org/people/jayfrosting/sounds/333387/) | 2.55 s |
+| `applause-02.ogg` | [jayfrosting — Applause 2.wav](https://freesound.org/people/jayfrosting/sounds/333386/) | 2.45 s |
+| `applause-04.ogg` | [kywr — small Applause](https://freesound.org/people/kywr/sounds/241985/) | 2.90 s |
+
+Each edit joins the start and tail with a crossfade, filters low-frequency
+rumble, fades out and targets −20 LUFS. The runtime files were encoded directly
+from the edited stereo 48 kHz PCM masters with the Opus settings above. They
+have no pre-compression MP3 in this archive.

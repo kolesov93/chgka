@@ -76,6 +76,7 @@ from state import (
     PHASE_INTRO,
     PHASE_GAME_OVER,
     PHASE_LOGIN,
+    PHASE_PRE_ROUND,
     PHASE_QUESTION_READING,
     PHASE_DISCUSSION,
     PHASE_TEAM_ANSWER,
@@ -86,6 +87,7 @@ from state import (
 from transitions import (
     TransitionEffects,
     TransitionError,
+    claim_sector13_cue,
     clear_blackbox_presentation,
     transition_complete_spin,
     transition_advance_intro,
@@ -127,8 +129,8 @@ game_journal = GameJournal(
     APP_CONFIG.database_path,
     default_mode=MODE_DEBUG if DEBUG else MODE_REGULAR,
 )
-MIN_SPIN_DURATION = 5.0 if DEBUG else 10.0
-MAX_SPIN_DURATION = 10.0 if DEBUG else 20.0
+SPIN_RANGES = {"short": (5.0, 10.0), "tv": (34.0, 42.0)}
+DEFAULT_SPIN_MODE = "short" if DEBUG else "tv"
 SECTORS_COUNT = 13
 ANGLE_STEP = 360 / SECTORS_COUNT
 ADMIN_NAME = 'Господин Ведущий'
@@ -307,6 +309,7 @@ async def _captain_actor_for_sid(sid: str) -> Optional[dict[str, str]]:
     }
 
 global_settings = {
+    "spin_mode": DEFAULT_SPIN_MODE,
     "volume": 1.0,
     "media_volume": 1.0,
     "sound_control": create_sound_control_state(),
@@ -320,6 +323,7 @@ def _now_ms() -> int:
 def _public_settings(*, now_ms: Optional[int] = None) -> dict:
     timestamp_ms = _now_ms() if now_ms is None else now_ms
     return {
+        "spin_mode": global_settings["spin_mode"],
         "volume": global_settings["volume"],
         "media_volume": global_settings["media_volume"],
         "sound_control": public_sound_control(
@@ -1655,6 +1659,23 @@ async def disconnect(sid):
         await broadcast_players()
 
 @sio.event
+async def admin_set_spin_mode(sid, data=None):
+    """Choose the time range for future spins, independently of journal mode."""
+    if not await require_admin(sid):
+        return {"ok": False, "error": "not_admin"}
+    mode = data.get("mode") if isinstance(data, dict) else None
+    if not isinstance(mode, str) or mode not in SPIN_RANGES:
+        return {"ok": False, "error": "invalid_spin_mode"}
+    if app_state["wheel"]["is_spinning"] or app_state["game"]["phase"] not in (
+        PHASE_LOGIN, PHASE_PRE_ROUND,
+    ):
+        return {"ok": False, "error": "invalid_phase"}
+    global_settings["spin_mode"] = mode
+    await emit_settings_update()
+    return {"ok": True, "mode": mode}
+
+
+@sio.event
 async def admin_spin(sid, data=None):
     if not await require_admin(sid):
         return
@@ -1676,7 +1697,8 @@ async def admin_spin(sid, data=None):
             force_sector,
             app_state["game"]["used_questions"],
         )
-        duration = random.uniform(MIN_SPIN_DURATION, MAX_SPIN_DURATION)
+        duration = random.uniform(*SPIN_RANGES[global_settings["spin_mode"]])
+        spin_deadline = time.monotonic() + duration
         effects = transition_start_spin(
             app_state,
             raw_angle=raw_angle,
@@ -1692,7 +1714,7 @@ async def admin_spin(sid, data=None):
     spin_id = effects.spin_id
     await _apply_transition_effects(effects)
     await _emit_round_prefetch(effects.playing_sector, spin_id)
-    await asyncio.sleep(duration)
+    await asyncio.sleep(max(0.0, spin_deadline - time.monotonic()))
 
     try:
         effects = transition_complete_spin(app_state, spin_id=spin_id)
@@ -1867,8 +1889,7 @@ async def admin_end_round(sid, data=None):
     """
     POST_ROUND handler.
     - Normal flow: POST_ROUND -> PRE_ROUND (end round), clears round context and shared media, plays gong.
-    - Blitz flow: if round has advance_next_part, then POST_ROUND -> QUESTION_READING and advances to next part
-      WITHOUT gong.
+    - Blitz flow: a correct intermediate answer advances to the next part with a gong.
     """
     if not await require_admin(sid):
         return
@@ -2190,7 +2211,18 @@ async def admin_share_media(sid, data):
             ),
         },
     )
+    cue_generation = None
+    if claim_sector13_cue(app_state):
+        cue_generation = _supersede_sound_fade(mode="normal")
+        await emit_settings_update()
     await emit_state_update()
+    # A concurrent Stop or card replacement must not leave a late cue behind.
+    if (
+        cue_generation is not None
+        and global_settings["sound_control"]["generation"] == cue_generation
+        and (app_state["presentation"]["shared_media"] or {}).get("media_id") == media_id
+    ):
+        await sio.emit("play_sound", {"sound": "sector13"})
     return {"ok": True}
 
 

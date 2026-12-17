@@ -13,7 +13,7 @@ import { BlackboxAudio, BlackboxScreen } from './components/BlackboxPresentation
 import { FinalScreen } from './components/FinalScreen';
 import { IntroScreen } from './components/IntroScreen';
 import { NotificationsPanel } from './components/NotificationsPanel';
-import { PlayerView } from './components/PlayerView';
+import { PlayerView, playerStageWidth } from './components/PlayerView';
 import { SharedMediaRenderer } from './components/SharedMediaRenderer';
 import { UserHeader } from './components/UserHeader';
 import { RespondentBanner } from './components/RespondentBanner';
@@ -24,6 +24,7 @@ import { useGameSession } from './hooks/useGameSession';
 import { useGameSound } from './hooks/useGameSound';
 import { useSocketSoundEvents } from './hooks/useSocketSoundEvents';
 import { useSoundFade } from './hooks/useSoundFade';
+import { useHostReading } from './hooks/useHostReading';
 import { useAdminQuestionMedia } from './hooks/useAdminQuestionMedia';
 import { usePlayerMirror } from './hooks/usePlayerMirror';
 import { markIntroBoundaryReady } from './mediaPrefetch';
@@ -98,6 +99,8 @@ function GameApp({ entrypoint }) {
     socketClient: socket,
   });
 
+  const hostReading = useHostReading(questionMedia, round, gameState?.timer?.generation);
+
   const { discussionRemaining, markTenSecondsNotified } = useDiscussionTimer({
     isAdmin,
     isDiscussion,
@@ -156,6 +159,7 @@ function GameApp({ entrypoint }) {
             socket={socket}
             players={players}
             captain={gameState?.team?.captain}
+            spinMode={gameSettings.spin_mode}
             currentGameMode={currentGameMode}
             gameModeLoading={gameModeLoading}
             onGameModeChange={changeCurrentGameMode}
@@ -175,7 +179,7 @@ function GameApp({ entrypoint }) {
   }
 
   const mainStage = (
-      <div className={`min-w-0 flex-1 flex flex-col items-center w-full ${showHostQuestionStage ? '' : isAdmin ? 'max-w-3xl' : 'max-w-[1200px]'}`}>
+      <div className={`min-w-0 flex-1 flex flex-col items-center w-full ${showHostQuestionStage ? '' : isAdmin ? 'max-w-3xl' : playerStageWidth(gameState)}`}>
         <div className="w-full flex justify-between items-center mb-4">
           <h1 className="text-xl font-bold text-slate-400 flex items-center gap-2">
             Что? Где? Когда?
@@ -252,8 +256,8 @@ function GameApp({ entrypoint }) {
             <div className="w-full">
               <AdminQuestionPanel
                 adminQuestion={currentAdminQuestion}
-                phase={phase}
                 controller={questionMedia}
+                reading={hostReading}
               />
             </div>
           </div>
@@ -288,6 +292,7 @@ function GameApp({ entrypoint }) {
           gameModeLoading={gameModeLoading}
           onGameModeChange={changeCurrentGameMode}
           questionMode={showHostQuestionStage}
+          reading={hostReading}
           statusPanel={showHostQuestionStage ? <HostQuestionStatus gameState={gameState} /> : null}
           mediaPanel={showHostQuestionStage ? <AdminMediaPanel controller={questionMedia} /> : null}
         />

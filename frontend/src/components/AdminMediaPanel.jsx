@@ -110,7 +110,7 @@ export function AdminMediaPanel({ controller }) {
             )}
             {confirmationVisible && (
               <div role="alert" aria-labelledby="answer-media-confirmation-title" className="rounded border border-amber-600/70 bg-amber-950/35 p-2">
-                <h4 id="answer-media-confirmation-title" className="text-xs font-bold text-amber-300">Медиа находится в секции «Ответ»</h4>
+                <h4 id="answer-media-confirmation-title" className="text-xs font-bold text-amber-300">Медиа из раздела «{mediaSectionLabel(mediaPreview.section)}»</h4>
                 <p className="mt-1 text-xs text-amber-100/80">Игроки могут увидеть часть ответа раньше времени.</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button type="button" onClick={controller.cancelAnswerMediaShare} className={actionClass}>Не показывать</button>

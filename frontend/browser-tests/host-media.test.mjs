@@ -190,3 +190,60 @@ test('author stays reading-only, sector 13 uses its special image, and blackbox 
   assert.equal(await page.evaluate(() => window.componentTest.snapshot().selected), null);
   assert.equal(await page.getByRole('button', { name: 'Запустить музыку', exact: true }).isDisabled(), true);
 });
+
+test('reading reminders require public image and AV playback confirmation and isolate the answer', async (t) => {
+  const page = await open(t);
+  const reminder = page.locator('aside').getByRole('status');
+  const action = (name) => page.getByRole('button', { name, exact: true });
+  const last = () => page.evaluate(() => window.componentTest.requests.at(-1));
+  const broadcast = (sharedMedia) => page.evaluate((value) => window.componentTest.update({ sharedMedia: value }), sharedMedia);
+  await action('Выбрать изображение Схема ответа').click();
+  await action('Показать изображение').click();
+  assert.deepEqual(await last(), { event: 'admin_share_media', payload: { media_id: 'question-image-token' } });
+  assert.match(await reminder.textContent(), /изображение/, 'even the share request is not a public state update');
+  await broadcast({ type: 'image', media_id: 'question-image-token' });
+  assert.doesNotMatch(await reminder.textContent(), /изображение/);
+  await broadcast(null);
+  await action('Открыть аудио').click();
+  await action('Показать аудио').click();
+  const audio = { type: 'audio', media_id: 'question-audio-token', playback_state: 'stopped', playback_generation: 0 };
+  await broadcast(audio);
+  await action('Запустить аудио').click();
+  assert.equal((await last()).event, 'admin_play_media');
+  assert.match(await reminder.textContent(), /аудио/);
+  await broadcast({ ...audio, playback_state: 'playing', playback_generation: 1, started_at_ms: Date.now() });
+  await broadcast(null);
+  assert.doesNotMatch(await reminder.textContent(), /аудио|изображение/);
+  await page.evaluate(() => window.componentTest.update({ phase: 'DISCUSSION' }));
+  assert.equal(await reminder.count(), 0);
+  await page.evaluate(() => window.componentTest.update({ phase: 'TEAM_ANSWER' }));
+  assert.equal(await reminder.count(), 0, 'no early suggestion to publish an answer');
+  await page.evaluate(() => window.componentTest.update({ phase: 'POST_ROUND' }));
+  assert.match(await reminder.textContent(), /Ответ, изображение/);
+  await action('Показать изображение').click();
+  assert.deepEqual(await last(), { event: 'admin_share_media', payload: { media_id: 'answer-image-token' } });
+});
+
+test('rejoining an active recording restores its reading check without selecting or replaying it', async (t) => {
+  const page = await open(t);
+  await page.evaluate(() => {
+    // Simulate the real reconnect order. Public state arrives before the
+    // private question, with an opaque media_id and no filename or media_ref.
+    window.componentTest.update({ questionKey: 'reconnected' });
+    window.componentTest.update({
+      sharedMedia: {
+        type: 'audio', media_id: 'question-audio-token', playback_state: 'playing',
+        playback_generation: 1, started_at_ms: Date.now(), server_now_ms: Date.now(),
+      },
+    });
+    window.componentTest.updateQuestion({});
+  });
+  const reminder = page.locator('aside').getByRole('status');
+  assert.doesNotMatch(await reminder.textContent(), /аудио/);
+  assert.match(await reminder.textContent(), /изображение.*видео/);
+  assert.equal(await page.evaluate(() => window.componentTest.snapshot().selected), null);
+  assert.equal(await page.locator('audio,video').count(), 1);
+  assert.equal(await page.evaluate(() => window.componentTest.requests.some(
+    ({ event }) => event === 'admin_share_media' || event === 'admin_play_media',
+  )), false);
+});

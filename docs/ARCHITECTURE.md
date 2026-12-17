@@ -34,7 +34,7 @@ FastAPI + python-socketio (backend/main.py)
   synthetic wheel snapshots, consumed by the unchanged `GameTable` and shared
   `wheelSpinTimeline`. Each spin uses the game's five full turns plus target
   angle, deceleration, and second-half audio fade. Random duration matches the
-  game's ranges: 5–10 seconds in development, 10–20 seconds in production.
+  game's ranges: 5–10 seconds in development, 34–42 seconds in production. In live games the host can select either range in the lobby or between rounds. The server broadcasts `spin_mode` (short/tv) in settings, independently of journal mode. Like volume it lasts until changed or the server restarts.
   Demo owns a local HTMLAudio instance, starting at 50% gain; its fade and
   late-download seek use the shared timeline/audio-offset functions. A local
   deadline ends the spin and makes the single button ready to spin again.
@@ -148,6 +148,24 @@ serialization timestamp and explicit starting angle. The browser records local
 receipt time and seeks a Web Animations timeline to the elapsed point. The
 wheel loop seeks to the same point and resumes the intrinsic second-half fade
 at its current gain, so reconnect does not restart either arrow or audio.
+
+The server sets a monotonic spin deadline before sending prefetch data.
+The arrow makes five full turns during a short spin and 17–21 in TV mode,
+then covers the same remaining sweep to the raw target. The duration
+determines the turn count on every client, including after reconnect.
+
+The host page derives a reading plan from the current question and phase.
+Local read marks can be toggled. Public media confirmation comes from
+shared media identity and playback state. Preview alone never counts.
+The host can always override missing reading steps subject to existing
+game rules. Each player controls zoom independently. An audio-only
+broadcast uses the shared playback engine while leaving the table visible.
+
+The server picks one of three applause cues without consecutive repeats
+on correct intermediate blitz answers, then sounds the gong on advance.
+The first public sector 13 author card during reading claims its cue for
+the round. The intro, sector selection and private previews stay silent
+with respect to that cue.
 
 Current phases are:
 

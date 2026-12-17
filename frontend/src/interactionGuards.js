@@ -1,4 +1,4 @@
 export function requiresAnswerMediaConfirmation(media, phase) {
-  return media?.section === 'answer'
+  return ['answer', 'comment', 'sources'].includes(media?.section)
     && (phase === 'QUESTION_READING' || phase === 'DISCUSSION');
 }

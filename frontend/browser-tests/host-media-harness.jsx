@@ -1,8 +1,10 @@
 import React, { StrictMode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { HostReadingReminder } from '../src/components/HostReadingReminder';
 import { AdminQuestionPanel } from '../src/components/AdminQuestionPanel';
 import { AdminMediaPanel } from '../src/components/AdminMediaPanel';
+import { useHostReading } from '../src/hooks/useHostReading';
 import { useAdminQuestionMedia } from '../src/hooks/useAdminQuestionMedia';
 import '../src/index.css';
 
@@ -51,9 +53,10 @@ HTMLMediaElement.prototype.play = function play() {
 
 function Harness() {
   controller = useAdminQuestionMedia({ ...options, socketClient, addNotification: (value) => notifications.push(value) });
+  const reading = useHostReading(controller, options.round, options.generation);
   return <main className="grid grid-cols-[minmax(0,1fr)_420px] items-start gap-4 p-4">
-    <AdminQuestionPanel adminQuestion={options.adminQuestion} phase={options.phase} controller={controller} />
-    <AdminMediaPanel controller={controller} />
+    <AdminQuestionPanel adminQuestion={options.adminQuestion} reading={reading} controller={controller} />
+    <aside><HostReadingReminder reading={reading} /><AdminMediaPanel controller={controller} /></aside>
   </main>;
 }
 const render = () => flushSync(() => root.render(<StrictMode><Harness /></StrictMode>));

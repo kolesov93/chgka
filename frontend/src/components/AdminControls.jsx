@@ -1,6 +1,8 @@
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { HostReadingReminder } from './HostReadingReminder';
+import { SpinModeControl } from './SpinModeControl';
 import { IntroHostControls } from './IntroHostControls';
 import { LiveOpsPanel } from './LiveOpsPanel';
 import { EndMeetingControl } from './EndMeetingControl';
@@ -56,6 +58,7 @@ export function AdminControls({
   gameModeLoading,
   onGameModeChange,
   questionMode = false,
+  reading,
   statusPanel = null,
   mediaPanel = null,
 }) {
@@ -84,6 +87,8 @@ export function AdminControls({
   const respondentOptions = approvedParticipantOptions(players);
   const respondent = round?.respondent || null;
   const isSuperblitz = roundKind === 'superblitz';
+  const skippedSteps = reading?.pending.length || reading?.unread.some((section) => section.id !== 'question');
+  const reminder = <HostReadingReminder reading={reading} />;
   const team = gameState?.team || {};
   const captain = team.captain || null;
   const timer = gameState?.timer || null;
@@ -179,8 +184,15 @@ export function AdminControls({
   };
 
   const respondentSelector = (
-    <div className="mb-2 rounded border border-violet-800/60 bg-violet-950/25 p-2">
+    <div
+      aria-current={reading?.waitingForPlayer ? 'step' : undefined}
+      className={`mb-2 rounded border p-2 ${reading?.waitingForPlayer
+        ? 'border-amber-300 bg-amber-950/60 ring-2 ring-amber-300'
+        : 'border-violet-800/60 bg-violet-950/25'}`}
+    >
       <div className="mb-2 text-[10px] font-bold uppercase tracking-widest text-violet-300">
+        {reading?.waitingForPlayer && <span className="mr-2 rounded bg-amber-300 px-2 py-1 text-slate-950">Сейчас</span>}
+        {respondent && <span aria-hidden="true" className="text-emerald-300">✓ </span>}
         {isSuperblitz ? 'Участник суперблица' : 'Кто отвечает'}
       </div>
       {respondentOptions.length === 0 ? (
@@ -294,6 +306,7 @@ export function AdminControls({
           <div className="text-xs text-yellow-600 uppercase font-bold tracking-widest text-center">
             Управление Волчком
           </div>
+          <SpinModeControl socket={socket} mode={gameSettings?.spin_mode} disabled={gameState?.is_spinning} />
 
           <button
             onClick={() => socket.emit('admin_spin')}
@@ -352,29 +365,32 @@ export function AdminControls({
                     Досрочный ответ
                   </button>
                 )}
-                <button
-                  onClick={() => round?.credit_repayment
-                    ? emitHostAction(
-                      'admin_repayment_answer',
-                      {},
-                      'Не удалось принять ответ без обсуждения',
-                    )
-                    : socket.emit('admin_start_discussion')}
-                  disabled={blackboxActive || (isSuperblitz && !respondent)}
-                  className={`w-full disabled:cursor-not-allowed disabled:opacity-40 text-white py-3 rounded shadow active:scale-95 transition-all font-bold uppercase tracking-wider text-xs ${
-                    round?.credit_repayment
-                      ? 'bg-rose-800 hover:bg-rose-700'
-                      : 'bg-blue-700 hover:bg-blue-600'
-                  }`}
-                >
-                  {blackboxActive
-                    ? 'Сначала завершите чёрный ящик'
-                    : isSuperblitz && !respondent
-                      ? 'Сначала выберите участника'
-                      : round?.credit_repayment
-                        ? 'Принять ответ без обсуждения'
-                        : 'Начать обсуждение'}
-                </button>
+                <div className={skippedSteps ? 'flex flex-col gap-2' : 'flex items-center gap-2'}>
+                  {reminder}
+                  <button
+                    onClick={() => round?.credit_repayment
+                      ? emitHostAction(
+                        'admin_repayment_answer',
+                        {},
+                        'Не удалось принять ответ без обсуждения',
+                      )
+                      : socket.emit('admin_start_discussion')}
+                    disabled={blackboxActive || (isSuperblitz && !respondent)}
+                    className={`min-h-10 grow disabled:cursor-not-allowed disabled:opacity-40 text-white px-2 py-1 rounded shadow active:scale-95 transition-all font-bold uppercase tracking-wider text-xs ${
+                      round?.credit_repayment
+                        ? 'bg-rose-800 hover:bg-rose-700'
+                        : 'bg-blue-700 hover:bg-blue-600'
+                    }`}
+                  >
+                    {blackboxActive
+                      ? 'Сначала завершите чёрный ящик'
+                      : isSuperblitz && !respondent
+                        ? 'Сначала выберите участника'
+                        : round?.credit_repayment
+                          ? 'Принять ответ без обсуждения'
+                          : skippedSteps ? 'Всё равно начать' : 'Начать обсуждение'}
+                  </button>
+                </div>
               </>
             )}
             {isDiscussion && (
@@ -491,6 +507,7 @@ export function AdminControls({
                     Вернуть кредит в следующем раунде
                   </button>
                 )}
+                {reminder}
                 <button
                   onClick={() => socket.emit('admin_end_round')}
                   className={`w-full text-white py-3 rounded shadow active:scale-95 transition-all font-bold uppercase tracking-wider text-xs ${

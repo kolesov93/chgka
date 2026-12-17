@@ -14,12 +14,12 @@ export function initialDemoState() {
 export function startDemoSpin(previous, { development = false, nowMs = Date.now(), random = Math.random } = {}) {
   if (previous.is_spinning) return previous;
   // Match backend/main.py's development/production wheel duration ranges.
-  const minimumSeconds = development ? 5 : 10;
+  const [minimum, maximum] = development ? [5, 10] : [34, 42];
   return {
     ...previous,
     is_spinning: true,
     spin_id: previous.spin_id + 1,
-    spin_duration: minimumSeconds * (1 + random()),
+    spin_duration: minimum + (maximum - minimum) * random(),
     spin_start_angle: wheelRestAngle(previous),
     target_angle: random() * 360,
     spin_started_at_ms: nowMs,

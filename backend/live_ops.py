@@ -306,6 +306,7 @@ def live_ops_open_round(
     state["wheel"]["current_sector"] = sector_id
     state["wheel"]["playing_sector"] = sector_id
     state["game"]["round"] = new_round
+    state["presentation"]["sector13_cue_played"] = False
     state["game"]["phase"] = PHASE_QUESTION_READING
     _clear_timer_state(state)
     state["presentation"]["shared_media"] = None

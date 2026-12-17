@@ -318,6 +318,8 @@ def test_reset_to_intro_clears_progress_and_restarts_timeline():
     )
     state["timer"]["discussion_deadline_ms"] = 99_000
     state["presentation"]["shared_media"] = _shared_image()
+    state["presentation"]["last_blitz_applause"] = "applause4"
+    state["presentation"]["sector13_cue_played"] = True
 
     effects = live_ops_reset_to_intro(state)
 
@@ -360,6 +362,8 @@ def test_reset_to_intro_clears_progress_and_restarts_timeline():
         "shared_media": None,
         "blackbox": None,
         "blackbox_generation": 1,
+        "last_blitz_applause": None,
+        "sector13_cue_played": False,
     }
     assert effects.sounds == ()
     assert effects.stop_sounds is True
