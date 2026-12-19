@@ -342,6 +342,63 @@ async function updateHostQuestion(page, { state, round, question } = {}) {
   }, { state, round, question });
 }
 
+test('host intro scrolls the speech without moving controls or preview and keeps the reading position across slides', async (t) => {
+  const page = await openHarness(t, { width: 1366, height: 768 });
+  await page.evaluate(() => window.componentTest.renderApp({
+    phase: 'INTRO', intro: { slide_index: 0, authors: [] },
+    introHtml: '<p>Текст длинного вступления.</p>'.repeat(80) + '<p>Конец вступления</p>',
+  }));
+  const script = page.getByTestId('host-intro-script');
+  const panel = page.getByTestId('host-intro-console');
+  const preview = panel.getByTestId('host-intro-preview');
+  const next = panel.getByRole('button', { name: 'Показать авторов сектора 1', exact: true });
+  await preview.getByRole('img', { name: 'Стартовый слайд' }).waitFor();
+  await preview.locator('img').evaluate((image) => image.decode());
+  const left = await script.boundingBox();
+  const control = await next.boundingBox();
+  const slide = await preview.boundingBox();
+  assert.ok(left.x + left.width <= control.x && left.x + left.width <= slide.x);
+  assert.ok(control.y >= 0 && control.y + control.height <= slide.y);
+  assert.ok(slide.y + slide.height <= 768, 'the entire preview fits below the controls');
+  assert.match(await script.evaluate((node) => getComputedStyle(node).overflowY), /^(auto|scroll)$/);
+  await script.getByText('Конец вступления').scrollIntoViewIfNeeded();
+  const position = await script.evaluate((node) => node.scrollTop);
+  assert.ok(position > 0);
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  assert.deepEqual(await next.boundingBox(), control);
+  assert.deepEqual(await preview.boundingBox(), slide);
+  await next.click();
+  assert.deepEqual(await page.evaluate(() => window.hostLayoutEvents.at(-1)), {
+    event: 'admin_advance_intro', payload: { expected_slide: 0 },
+  });
+  for (const [sector, count] of [[1, 1], [2, 3]]) {
+    const authors = Array.from({ length: count }, (_, i) => ({
+      sector, slot: i + 1, name: `Автор ${i + 1}`, city: 'Город',
+    }));
+    await updateHostQuestion(page, { state: { intro: { slide_index: sector, authors } } });
+    await preview.getByText(`Автор ${count} (Город)`, { exact: true }).waitFor();
+    assert.equal(await preview.locator('img').count(), count);
+    assert.deepEqual(await preview.boundingBox(), slide);
+    assert.equal(await script.evaluate((node) => node.scrollTop), position);
+  }
+  await assertNoHorizontalOverflow(page);
+  await screenshot(page, 'host-intro-1366');
+
+  await page.setViewportSize({ width: 960, height: 640 });
+  await assertNoHorizontalOverflow(page);
+  await script.getByText('Конец вступления').scrollIntoViewIfNeeded();
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  const currentLabel = panel.getByText('Авторы сектора 2 из 12', { exact: true });
+  assert.ok(await currentLabel.evaluate((node) => node.scrollWidth <= node.clientWidth));
+  const smallSlide = await preview.boundingBox();
+  assert.ok(smallSlide.y + smallSlide.height <= 640);
+  await screenshot(page, 'host-intro-960');
+  await updateHostQuestion(page, { state: { phase: 'PRE_ROUND', intro: null } });
+  await page.getByText('Управление Волчком', { exact: true }).waitFor();
+  assert.equal(await script.count(), 0);
+  assert.equal(await panel.count(), 0);
+});
+
 test('superblitz reading waits for the selected player, keeps the text still and never repeats the introduction', async (t) => {
   const page = await openHarness(t, { width: 1366, height: 768 });
   await page.evaluate(() => window.componentTest.renderApp({ questionParagraphs: 1 }));

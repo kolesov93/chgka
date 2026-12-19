@@ -26,10 +26,10 @@ const personalQuestions = {
 const paragraph = 'Это синтетический длинный вопрос для проверки чтения. Ведущий видит весь текст, а табло, медиапульт и основные действия остаются в правой колонке. При раскрытии служебных разделов страница прокручивается целиком.';
 const noop = () => {};
 
-function appSnapshot({ spinMode = 'tv', spinning = false, phase = 'QUESTION_READING', resources = true, questionParagraphs = 24 } = {}) {
+function appSnapshot({ spinMode = 'tv', spinning = false, phase = 'QUESTION_READING', intro, introHtml, resources = true, questionParagraphs = 24 } = {}) {
   return {
     gameState: {
-      phase, score: { znatoki: 2, tv: 3 }, used_questions: [1, 2], current_sector: 3,
+      phase, intro, score: { znatoki: 2, tv: 3 }, used_questions: [1, 2], current_sector: 3,
       question_types: Array(13).fill('normal'), is_spinning: spinning,
       round: { kind: 'normal', sector: 3, respondent: null, answer_timer_segment: 'base' },
       team: {
@@ -49,7 +49,7 @@ function appSnapshot({ spinMode = 'tv', spinning = false, phase = 'QUESTION_READ
       players[1],
     ],
     myRole: 'admin', myName: 'Тестовый ведущий', myGroupId: null,
-    packInfo: { question_titles: Array(13).fill('Синтетический вопрос') },
+    packInfo: { intro_html: introHtml, question_titles: Array(13).fill('Синтетический вопрос') },
     personalQuestions,
     adminQuestion: {
       sector: 3, kind: 'normal', title: 'Синтетический вопрос для ведущего', author: 'Тестовый редактор',

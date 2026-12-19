@@ -57,6 +57,7 @@ export function AdminControls({
   currentGameMode,
   gameModeLoading,
   onGameModeChange,
+  introPreview = null,
   questionMode = false,
   reading,
   statusPanel = null,
@@ -67,6 +68,7 @@ export function AdminControls({
   const usedQuestions = gameState?.used_questions || [];
   const phase = gameState?.phase || 'LOGIN';
   const isIntro = phase === 'INTRO';
+  const compact = isIntro || questionMode;
   const isPreRound = phase === 'PRE_ROUND';
   const isQuestionReading = phase === 'QUESTION_READING';
   const isDiscussion = phase === 'DISCUSSION';
@@ -228,7 +230,7 @@ export function AdminControls({
   );
 
   return (
-    <div className={`w-full min-w-0 flex flex-col ${questionMode ? 'gap-2' : 'lg:w-[600px] gap-4'}`}>
+    <div className={`w-full min-w-0 flex flex-col ${compact ? 'gap-2' : 'lg:w-[600px] gap-4'}`}>
       {strategyRequest && createPortal(
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
           <div
@@ -282,11 +284,13 @@ export function AdminControls({
         aria-label="Панель ведущего"
         data-testid="admin-controls"
         className={`bg-slate-800 rounded-xl shadow-2xl border border-slate-700 flex min-w-0 flex-col ${
-          questionMode ? 'gap-2 p-3' : 'gap-6 p-4 sticky top-4'
+          compact ? 'gap-2 p-3' : 'gap-6 p-4 sticky top-4'
         }`}
       >
         <div className="flex justify-between items-center border-b border-slate-700 pb-2">
-          <span className="text-sm font-bold text-slate-400 uppercase">Панель ведущего</span>
+          <span className="text-sm font-bold text-slate-400 uppercase">
+            {isIntro ? 'Управление вступлением' : 'Панель ведущего'}
+          </span>
           <div className="flex gap-2">
             <button
               onClick={resetGame}
@@ -300,6 +304,7 @@ export function AdminControls({
         {questionMode && statusPanel}
 
         {isIntro && <IntroHostControls intro={gameState?.intro} />}
+        {isIntro && introPreview}
 
         {isPreRound && (
           <div className="flex flex-col gap-3 border border-slate-700 p-3 rounded bg-slate-900/30">
@@ -558,7 +563,7 @@ export function AdminControls({
 
         {questionMode && mediaPanel}
 
-        <div className={`bg-slate-900/50 rounded-lg border border-slate-700 flex flex-col ${questionMode ? 'gap-1.5 p-2' : 'gap-3 p-3'}`}>
+        <div className={`bg-slate-900/50 rounded-lg border border-slate-700 flex flex-col ${compact ? 'gap-1.5 p-2' : 'gap-3 p-3'}`}>
           <div className="grid grid-cols-2 gap-3">
             <VolumeSlider
               label="Звуки игры"

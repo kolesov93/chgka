@@ -11,7 +11,7 @@ import { HostQuestionStatus } from './components/HostQuestionStatus';
 import { AwardVotingControls } from './components/AwardVotingControls';
 import { BlackboxAudio, BlackboxScreen } from './components/BlackboxPresentation';
 import { FinalScreen } from './components/FinalScreen';
-import { IntroScreen } from './components/IntroScreen';
+import { IntroScreen, IntroScript } from './components/IntroScreen';
 import { NotificationsPanel } from './components/NotificationsPanel';
 import { PlayerView, playerStageWidth } from './components/PlayerView';
 import { SharedMediaRenderer } from './components/SharedMediaRenderer';
@@ -70,6 +70,7 @@ function GameApp({ entrypoint }) {
   const phase = gameState?.phase || 'LOGIN';
   const isAdmin = myRole === 'admin';
   const isIntro = phase === 'INTRO';
+  const hostIntro = isAdmin && isIntro;
   const isPreRound = phase === 'PRE_ROUND';
   const isDiscussion = phase === 'DISCUSSION';
   const isGameOver = phase === 'GAME_OVER';
@@ -178,8 +179,11 @@ function GameApp({ entrypoint }) {
     );
   }
 
+  const stageSize = !isAdmin ? playerStageWidth(gameState)
+    : hostIntro ? 'min-h-0'
+      : showHostQuestionStage ? '' : 'max-w-3xl';
   const mainStage = (
-      <div className={`min-w-0 flex-1 flex flex-col items-center w-full ${showHostQuestionStage ? '' : isAdmin ? 'max-w-3xl' : playerStageWidth(gameState)}`}>
+      <div className={`min-w-0 flex-1 flex flex-col items-center w-full ${stageSize}`}>
         <div className="w-full flex justify-between items-center mb-4">
           <h1 className="text-xl font-bold text-slate-400 flex items-center gap-2">
             Что? Где? Когда?
@@ -229,14 +233,7 @@ function GameApp({ entrypoint }) {
             />
           </PlayerView>
         ) : isIntro ? (
-          <div className="mb-4 flex w-full justify-center">
-            <IntroScreen
-              intro={gameState?.intro}
-              isAdmin
-              introHtml={packInfo?.intro_html}
-              onBoundaryReady={markIntroBoundaryReady}
-            />
-          </div>
+          <IntroScript introHtml={packInfo?.intro_html} />
         ) : isGameOver ? (
           <div className="w-full flex justify-center mb-4">
             <FinalScreen score={gameState?.score} award={gameState?.award}>
@@ -291,6 +288,9 @@ function GameApp({ entrypoint }) {
           currentGameMode={currentGameMode}
           gameModeLoading={gameModeLoading}
           onGameModeChange={changeCurrentGameMode}
+          introPreview={hostIntro && (
+            <IntroScreen compact intro={gameState.intro} onBoundaryReady={markIntroBoundaryReady} />
+          )}
           questionMode={showHostQuestionStage}
           reading={hostReading}
           statusPanel={showHostQuestionStage ? <HostQuestionStatus gameState={gameState} /> : null}
@@ -301,14 +301,24 @@ function GameApp({ entrypoint }) {
   return (
     <div
       className={`min-h-screen p-4 text-white relative ${
-        showHostQuestionStage
-          ? ''
-          : 'flex flex-col lg:flex-row lg:items-start lg:justify-center gap-8'
+        hostIntro ? 'md:h-dvh'
+          : showHostQuestionStage ? '' : 'flex flex-col lg:flex-row lg:items-start lg:justify-center gap-8'
       } ${isAdmin ? 'bg-indigo-950 pt-16' : 'bg-slate-900'}`}
     >
       {notificationsPanel}
       {userHeader}
-      {showHostQuestionStage ? (
+      {hostIntro ? (
+        <div className="mx-auto grid max-w-[1440px] grid-cols-1 gap-5 md:h-full md:grid-cols-[minmax(0,1fr)_clamp(22rem,36vw,32rem)] md:grid-rows-[minmax(0,1fr)]">
+          {mainStage}
+          <aside
+            aria-label="Пульт ведущего"
+            data-testid="host-intro-console"
+            className="min-w-0 md:overflow-y-auto md:overscroll-contain"
+          >
+            {hostControls}
+          </aside>
+        </div>
+      ) : showHostQuestionStage ? (
         <HostQuestionLayout sidebar={hostControls}>{mainStage}</HostQuestionLayout>
       ) : (
         <>{mainStage}{hostControls}</>

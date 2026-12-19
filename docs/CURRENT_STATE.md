@@ -1,8 +1,13 @@
 # CHGKA: current state
 
-Updated 2026-12-18. See `docs/tasks/` for decisions and verification history.
+Updated 2026-12-19. See `docs/tasks/` for decisions and verification history.
 
 ## Current work
+
+- [0056](tasks/0056-host-intro-layout.md) on `codex/host-intro-layout`
+  keeps the host script beside the intro controls and compact slide preview.
+  Local checks passed. Host reading comfort remains to be confirmed in rehearsal.
+  No public deployment.
 
 - Task [0055](tasks/0055-rehearsal-improvements.md) adds host reading
   reminders, synchronized cues, a larger zoomable player image and an
